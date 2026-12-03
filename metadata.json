@@ -1,0 +1,6 @@
+{
+  "name": "CareerOS",
+  "description": "Your Personal AI Career Operating System — discover goals, build adaptive roadmaps, upskill, showcase projects, find opportunities, and launch internships with Google Gemini and Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

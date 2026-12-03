@@ -1,0 +1,583 @@
+import express from 'express';
+import type { Request, Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const MODEL_ID = 'gemini-4-hydrogen';
+
+function getAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error('GEMINI_API_KEY is not configured in environment secrets.');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function formatAiError(err: unknown): { status: number; message: string } {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes('GEMINI_API_KEY is not configured')) {
+    return { status: 503, message: 'Gemini API key is not configured. Add GEMINI_API_KEY in Settings > Secrets.' };
+  }
+  if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+    return { status: 403, message: 'Gemini API authentication failed. Please verify GEMINI_API_KEY in Settings > Secrets.' };
+  }
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+    return { status: 429, message: 'Gemini API rate limit reached. Please wait a moment and try again.' };
+  }
+  return { status: 500, message: `AI service error: ${msg}` };
+}
+
+function summarizeProfile(profile: Record<string, unknown> | undefined): string {
+  if (!profile) return 'No student profile provided.';
+  const skills = Array.isArray(profile.technicalSkills) ? profile.technicalSkills.join(', ') : '';
+  const interests = Array.isArray(profile.interests) ? profile.interests.join(', ') : '';
+  return [
+    `Name: ${String(profile.name || 'Student')}`,
+    `College: ${String(profile.college || 'University')}`,
+    `Degree & Branch: ${String(profile.degree || '')} in ${String(profile.branch || '')}`,
+    `Academic Year: ${String(profile.academicYear || '')}`,
+    `Experience Level: ${String(profile.experienceLevel || 'Beginner')}`,
+    `Target Career Goal: ${String(profile.careerGoal || 'Software / AI Engineering')}`,
+    `Current Technical Skills: ${skills || 'None listed yet'}`,
+    `Interests: ${interests || 'Technology'}`,
+    `Existing Projects: ${String(profile.existingProjects || 'None listed')}`,
+    `Readiness Score: ${String(profile.readinessScore ?? 0)}/100`,
+  ].join('\n');
+}
+
+async function generateJson<T>(prompt: string, systemInstruction: string, schema: Record<string, unknown>): Promise<T> {
+  const ai = getAiClient();
+  const response = await ai.models.generateContent({
+    model: MODEL_ID,
+    contents: prompt,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: schema,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    },
+  });
+  const text = (response.text ?? '{}').trim();
+  return JSON.parse(text) as T;
+}
+
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  res.json({
+    ok: true,
+    aiConfigured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+  });
+});
+
+// 01 - DISCOVER: Career assessment, emerging roles, interest & skill analysis
+app.post('/api/ai/discover', async (req: Request, res: Response) => {
+  try {
+    const { profile, focusPrompt } = req.body as {
+      profile?: Record<string, unknown>;
+      focusPrompt?: string;
+    };
+    if (!profile || typeof profile !== 'object') {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    const prompt = `Analyze this student profile and produce a thorough career discovery report.
+${summarizeProfile(profile)}
+Additional student prompt/preferences: ${String(focusPrompt || 'Recommend top matching roles and emerging paths for my profile.')}`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Discover Engine, an elite university career strategist. Be specific, practical, and grounded in current engineering and AI industry hiring standards. Keep text concise and actionable.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          headlineSummary: { type: Type.STRING },
+          strengthSignals: { type: Type.ARRAY, items: { type: Type.STRING } },
+          growthEdges: { type: Type.ARRAY, items: { type: Type.STRING } },
+          recommendations: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                role: { type: Type.STRING },
+                fitScore: { type: Type.NUMBER },
+                isEmerging: { type: Type.BOOLEAN },
+                whyItFits: { type: Type.STRING },
+                keySkillsNeeded: { type: Type.ARRAY, items: { type: Type.STRING } },
+                avgInternshipOutlook: { type: Type.STRING },
+              },
+              required: ['role', 'fitScore', 'isEmerging', 'whyItFits', 'keySkillsNeeded', 'avgInternshipOutlook'],
+            },
+          },
+        },
+        required: ['headlineSummary', 'strengthSignals', 'growthEdges', 'recommendations'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 02 - ROADMAP: Personalized 3-Month, 6-Month, or 12-Month adaptive roadmap
+app.post('/api/ai/roadmap', async (req: Request, res: Response) => {
+  try {
+    const { profile, timeframe, completedMilestones } = req.body as {
+      profile?: Record<string, unknown>;
+      timeframe?: string;
+      completedMilestones?: string[];
+    };
+    if (!profile) {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+    const tf = timeframe === '3-Month' || timeframe === '12-Month' ? timeframe : '6-Month';
+    const doneList = Array.isArray(completedMilestones) && completedMilestones.length > 0
+      ? `Already completed milestones: ${completedMilestones.join('; ')}`
+      : 'No milestones completed yet.';
+
+    const prompt = `Build a personalized ${tf} career roadmap for this student.
+${summarizeProfile(profile)}
+${doneList}
+Generate 6 structured milestones spanning the ${tf} horizon, 3 high-impact daily tasks for today, and 2 adaptive next-step recommendations.`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Roadmap Architect. Return realistic weekly milestones, concrete daily actions, and adaptive guidance tailored to the exact target career goal and student academic year.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          milestones: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                weekRange: { type: Type.STRING },
+                title: { type: Type.STRING },
+                focusArea: { type: Type.STRING },
+                deliverable: { type: Type.STRING },
+                completed: { type: Type.BOOLEAN },
+              },
+              required: ['id', 'weekRange', 'title', 'focusArea', 'deliverable', 'completed'],
+            },
+          },
+          dailyTasks: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                title: { type: Type.STRING },
+                moduleTag: { type: Type.STRING },
+                estimatedMinutes: { type: Type.NUMBER },
+                completed: { type: Type.BOOLEAN },
+              },
+              required: ['id', 'title', 'moduleTag', 'estimatedMinutes', 'completed'],
+            },
+          },
+          adaptiveNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ['milestones', 'dailyTasks', 'adaptiveNotes'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 03A - LEARN & UPSKILL: Career Gap Detector & Course Recommendations
+app.post('/api/ai/skill-gap', async (req: Request, res: Response) => {
+  try {
+    const { profile } = req.body as { profile?: Record<string, unknown> };
+    if (!profile) {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    const prompt = `Perform a Career Gap Analysis comparing this student's current technical skills against industry requirements for their dream role.
+${summarizeProfile(profile)}
+Identify 5 missing or weak high-priority skills and 4 recommended courses/learning paths.`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Skill Gap Detector. Compare current student skills with dream role hiring bar and output concrete missing skills and high-signal courses.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          gapSummary: { type: Type.STRING },
+          roleCoveragePercent: { type: Type.NUMBER },
+          missingSkills: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                category: { type: Type.STRING },
+                priority: { type: Type.STRING },
+                reason: { type: Type.STRING },
+              },
+              required: ['name', 'category', 'priority', 'reason'],
+            },
+          },
+          recommendedCourses: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                provider: { type: Type.STRING },
+                skillTarget: { type: Type.STRING },
+                duration: { type: Type.STRING },
+              },
+              required: ['title', 'provider', 'skillTarget', 'duration'],
+            },
+          },
+        },
+        required: ['gapSummary', 'roleCoveragePercent', 'missingSkills', 'recommendedCourses'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 03B - LEARN & UPSKILL: AI Quiz Generator
+app.post('/api/ai/quiz', async (req: Request, res: Response) => {
+  try {
+    const { topic, level } = req.body as { topic?: string; level?: string };
+    if (!topic || typeof topic !== 'string' || topic.trim().length < 2) {
+      res.status(400).json({ error: 'Skill or topic is required.' });
+      return;
+    }
+
+    const prompt = `Create a 4-question multiple-choice technical assessment quiz on "${topic.trim()}" calibrated for an ${String(level || 'Intermediate')} college student.`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Technical Examiner. Create crisp, practical multiple-choice questions with 4 options, zero-indexed correctIndex (0-3), and a brief explanation.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          topic: { type: Type.STRING },
+          questions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                question: { type: Type.STRING },
+                options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                correctIndex: { type: Type.NUMBER },
+                explanation: { type: Type.STRING },
+              },
+              required: ['question', 'options', 'correctIndex', 'explanation'],
+            },
+          },
+        },
+        required: ['topic', 'questions'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 04 - BUILD & SHOWCASE: AI Project Idea Generator
+app.post('/api/ai/projects', async (req: Request, res: Response) => {
+  try {
+    const { profile, focusArea } = req.body as {
+      profile?: Record<string, unknown>;
+      focusArea?: string;
+    };
+    if (!profile) {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    const prompt = `Generate 3 standout, portfolio-worthy engineering project ideas tailored to this student.
+${summarizeProfile(profile)}
+Focus / theme requested: ${String(focusArea || 'High-impact portfolio projects that bridge current skill gaps')}`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Project Architect. Suggest realistic, resume-differentiating projects (avoid cliché todo apps) with concrete tech stacks and 4-step build roadmaps.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          projects: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                description: { type: Type.STRING },
+                techStack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                roadmapSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                impactPitch: { type: Type.STRING },
+              },
+              required: ['title', 'description', 'techStack', 'roadmapSteps', 'impactPitch'],
+            },
+          },
+        },
+        required: ['projects'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 06 - PROFESSIONAL IDENTITY: ATS Resume Analysis, LinkedIn, GitHub & Bio Generator
+app.post('/api/ai/identity', async (req: Request, res: Response) => {
+  try {
+    const { profile, resumeText, githubHandle } = req.body as {
+      profile?: Record<string, unknown>;
+      resumeText?: string;
+      githubHandle?: string;
+    };
+    if (!profile) {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    const prompt = `Audit and upgrade this student's professional identity for their target role.
+${summarizeProfile(profile)}
+Resume Draft / Summary: ${String(resumeText || 'No resume draft provided yet; draft from profile.')}
+GitHub URL/Handle: ${String(githubHandle || profile.githubUrl || 'Not provided')}`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Executive Identity Coach and ATS Recruiter. Provide an objective ATS alignment score (0-100), missing keywords, upgraded resume bullet points, a crisp LinkedIn headline, GitHub profile recommendations, and a 3-sentence professional bio.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          atsScore: { type: Type.NUMBER },
+          atsFeedback: { type: Type.STRING },
+          missingKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+          improvedBullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+          linkedinHeadline: { type: Type.STRING },
+          linkedinTips: { type: Type.ARRAY, items: { type: Type.STRING } },
+          githubInsights: { type: Type.ARRAY, items: { type: Type.STRING } },
+          professionalBio: { type: Type.STRING },
+        },
+        required: [
+          'atsScore',
+          'atsFeedback',
+          'missingKeywords',
+          'improvedBullets',
+          'linkedinHeadline',
+          'linkedinTips',
+          'githubInsights',
+          'professionalBio',
+        ],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 07 - INTERNSHIPS & JOBS: Resume-based interview questions & Mock Interview evaluation
+app.post('/api/ai/interview', async (req: Request, res: Response) => {
+  try {
+    const { mode, profile, targetRole, company, question, answer } = req.body as {
+      mode?: 'generate' | 'evaluate';
+      profile?: Record<string, unknown>;
+      targetRole?: string;
+      company?: string;
+      question?: string;
+      answer?: string;
+    };
+    if (!profile) {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    if (mode === 'evaluate') {
+      if (!question || !answer) {
+        res.status(400).json({ error: 'Both question and answer are required for evaluation.' });
+        return;
+      }
+      const prompt = `Evaluate this student's mock interview response for ${String(targetRole || profile.careerGoal)} at ${String(company || 'a top tech team')}.
+${summarizeProfile(profile)}
+Question asked: ${question}
+Student's Answer: ${answer}`;
+
+      const evaluation = await generateJson(
+        prompt,
+        'You are CareerOS Technical Interviewer. Grade the answer fairly (0-100), highlight strengths, pinpoint gaps, and provide a concise model answer upgrade.',
+        {
+          type: Type.OBJECT,
+          properties: {
+            score: { type: Type.NUMBER },
+            strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+            improvements: { type: Type.ARRAY, items: { type: Type.STRING } },
+            modelAnswerTip: { type: Type.STRING },
+          },
+          required: ['score', 'strengths', 'improvements', 'modelAnswerTip'],
+        }
+      );
+      res.json(evaluation);
+      return;
+    }
+
+    const prompt = `Generate 5 tailored interview questions (mix of technical, project-deep-dive, and behavioral) for ${String(targetRole || profile.careerGoal)} at ${String(company || 'a technology company')}.
+${summarizeProfile(profile)}`;
+
+    const generated = await generateJson(
+      prompt,
+      'You are CareerOS Interview Prep Architect. Ground questions directly in the student skills, projects, and target role.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          questions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                type: { type: Type.STRING },
+                question: { type: Type.STRING },
+                focusHint: { type: Type.STRING },
+              },
+              required: ['id', 'type', 'question', 'focusHint'],
+            },
+          },
+        },
+        required: ['questions'],
+      }
+    );
+
+    res.json(generated);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+// 08 - AI CAREER AGENT: Cross-module conversational assistant grounded in full student state
+app.post('/api/ai/agent', async (req: Request, res: Response) => {
+  try {
+    const { message, profile, contextSummary, history } = req.body as {
+      message?: string;
+      profile?: Record<string, unknown>;
+      contextSummary?: string;
+      history?: Array<{ sender: string; content: string }>;
+    };
+
+    if (!message || typeof message !== 'string' || message.trim().length === 0) {
+      res.status(400).json({ error: 'Message is required.' });
+      return;
+    }
+
+    const recentHistory = Array.isArray(history)
+      ? history
+          .slice(-8)
+          .map((h) => `${h.sender === 'user' ? 'Student' : 'CareerOS Agent'}: ${h.content}`)
+          .join('\n')
+      : '';
+
+    const prompt = `STUDENT PROFILE:
+${summarizeProfile(profile)}
+
+LIVE ECOSYSTEM STATE (Roadmaps, Skills, Courses, Projects, Opportunities, Applications):
+${String(contextSummary || 'No additional workspace records loaded.')}
+
+RECENT CONVERSATION:
+${recentHistory || 'None'}
+
+STUDENT REQUEST:
+${message.trim()}`;
+
+    const result = await generateJson(
+      prompt,
+      `You are the CareerOS Central AI Career Agent. You connect all 8 CareerOS modules (Discover, Roadmap, Learn & Upskill, Build & Showcase, Opportunities, Professional Identity, Internships & Jobs, and Agent).
+Always ground advice in the student's actual profile, skills, projects, and roadmap progress. Be crisp, encouraging, structured, and actionable. Return a clear markdown-formatted reply plus up to 3 concrete recommended actions linked to specific module keys: "discover", "roadmap", "learn", "build", "opportunities", "identity", "jobs".`,
+      {
+        type: Type.OBJECT,
+        properties: {
+          reply: { type: Type.STRING },
+          nextBestActions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                targetModule: { type: Type.STRING },
+                reason: { type: Type.STRING },
+              },
+              required: ['title', 'targetModule', 'reason'],
+            },
+          },
+        },
+        required: ['reply', 'nextBestActions'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message } = formatAiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+async function startServer() {
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`CareerOS server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start CareerOS server:', err);
+  process.exit(1);
+});

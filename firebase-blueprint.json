@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated CareerOS student account record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["student"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Shared student career profile across all eight CareerOS modules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "college": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "degree": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "branch": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "academicYear": { "type": "string", "enum": ["1st Year", "2nd Year", "3rd Year", "4th Year", "Graduate"] },
+        "technicalSkills": { "type": "array", "description": "Up to 30 technical skills." },
+        "interests": { "type": "array", "description": "Up to 20 career interests." },
+        "careerGoal": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "existingProjects": { "type": "string", "maxLength": 2000 },
+        "experienceLevel": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "githubUrl": { "type": "string", "maxLength": 300 },
+        "portfolioBio": { "type": "string", "maxLength": 1500 },
+        "resumeSummary": { "type": "string", "maxLength": 4000 },
+        "readinessScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "college", "degree", "branch", "academicYear", "technicalSkills", "interests", "careerGoal", "experienceLevel", "readinessScore", "createdAt", "updatedAt"]
+    },
+    "Roadmap": {
+      "title": "Roadmap",
+      "description": "Personalized 3-month, 6-month, or 12-month adaptive career roadmap.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timeframe": { "type": "string", "enum": ["3-Month", "6-Month", "12-Month"] },
+        "careerGoal": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "milestones": { "type": "array", "description": "Structured weekly milestones (max 24)." },
+        "dailyTasks": { "type": "array", "description": "Today's actionable tasks (max 15)." },
+        "progressPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "timeframe", "careerGoal", "milestones", "dailyTasks", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "Skill": {
+      "title": "Skill",
+      "description": "Tracked technical or domain skill in the student's Career DNA.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "proficiency": { "type": "number" },
+        "status": { "type": "string", "enum": ["Acquired", "In Progress", "Missing"] },
+        "targetRoleRequired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "proficiency", "status", "targetRoleRequired", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Recommended or active learning path course and quiz tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "skillTarget": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Recommended", "In Progress", "Completed"] },
+        "progressPercent": { "type": "number" },
+        "quizScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "provider", "skillTarget", "status", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Student portfolio project or AI-generated build blueprint.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "techStack": { "type": "array", "description": "Up to 15 technologies." },
+        "roadmapSteps": { "type": "array", "description": "Up to 12 build steps." },
+        "githubUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Planned", "Building", "Showcased"] },
+        "aiGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "description", "techStack", "roadmapSteps", "status", "aiGenerated", "createdAt", "updatedAt"]
+    },
+    "Opportunity": {
+      "title": "Opportunity",
+      "description": "Matched or saved hackathon, competition, workshop, or technical event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "organizer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["Hackathon", "Competition", "Workshop", "Tech Event"] },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "eligibility": { "type": "string", "maxLength": 200 },
+        "tags": { "type": "array", "description": "Up to 10 skill tags." },
+        "url": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "saved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "organizer", "type", "deadline", "eligibility", "tags", "isDemo", "saved", "createdAt", "updatedAt"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Internship or job application tracker entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "company": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["Internship", "Full-Time", "Co-op"] },
+        "location": { "type": "string", "maxLength": 100 },
+        "matchScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["Saved", "Applied", "Interviewing", "Offer", "Rejected", "Archived"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "company", "role", "type", "matchScore", "status", "isDemo", "createdAt", "updatedAt"]
+    },
+    "Achievement": {
+      "title": "Achievement",
+      "description": "Student milestone or badge earned across modules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 400 },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "description", "points", "createdAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Persisted message in the AI Career Agent conversation history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "enum": ["user", "agent"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "moduleContext": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sender", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account documents indexed by Firebase Auth UID."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Shared student profile powering all eight CareerOS modules."
+    },
+    "/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/Roadmap" },
+      "description": "Student roadmaps (3-month, 6-month, 12-month) with milestones and daily tasks."
+    },
+    "/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/Skill" },
+      "description": "Tracked skills and gap detector entries."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Recommended and enrolled courses with quiz progress."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Student portfolio and AI-generated project plans."
+    },
+    "/opportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/Opportunity" },
+      "description": "Matched and saved hackathons, competitions, workshops, and events."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Internship and job application pipeline records."
+    },
+    "/achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/Achievement" },
+      "description": "Earned milestones and achievements."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "AI Career Agent conversation history."
+    }
+  }
+}

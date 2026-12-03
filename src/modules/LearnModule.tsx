@@ -1,0 +1,443 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  GraduationCap,
+  HelpCircle,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useCareer } from '../context/CareerContext';
+import { generateSkillQuiz, runSkillGapAnalysis } from '../lib/api';
+import type { QuizQuestion, SkillGapResult } from '../types/career';
+
+export function LearnModule() {
+  const {
+    profile,
+    skills,
+    courses,
+    addSkill,
+    updateSkill,
+    deleteSkill,
+    addCourse,
+    updateCourse,
+    addAchievement,
+  } = useCareer();
+
+  const [gapLoading, setGapLoading] = useState(false);
+  const [gapError, setGapError] = useState<string | null>(null);
+  const [gapResult, setGapResult] = useState<SkillGapResult | null>(null);
+
+  const [newSkillName, setNewSkillName] = useState('');
+  const [newSkillCat, setNewSkillCat] = useState('Core Technical');
+
+  // AI Quiz State
+  const [quizTopic, setQuizTopic] = useState(skills[0]?.name || 'Python & ML Systems');
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+
+  if (!profile) return null;
+
+  const handleRunGapDetector = async () => {
+    setGapLoading(true);
+    setGapError(null);
+    try {
+      const data = await runSkillGapAnalysis(profile);
+      setGapResult(data);
+    } catch (err) {
+      setGapError(err instanceof Error ? err.message : 'Skill gap analysis failed.');
+    } finally {
+      setGapLoading(false);
+    }
+  };
+
+  const handleAddSkill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSkillName.trim()) return;
+    await addSkill({
+      name: newSkillName.trim(),
+      category: newSkillCat.trim() || 'Technical',
+      proficiency: 40,
+      status: 'In Progress',
+      targetRoleRequired: true,
+    });
+    setNewSkillName('');
+  };
+
+  const handleStartQuiz = async () => {
+    if (!quizTopic.trim()) return;
+    setQuizLoading(true);
+    setQuizError(null);
+    setQuizSubmitted(false);
+    setSelectedAnswers({});
+    try {
+      const res = await generateSkillQuiz(quizTopic.trim(), profile.experienceLevel);
+      setQuizQuestions(res.questions || []);
+    } catch (err) {
+      setQuizError(err instanceof Error ? err.message : 'Failed to generate quiz.');
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
+  const correctCount = quizQuestions.reduce(
+    (acc, q, idx) => (selectedAnswers[idx] === q.correctIndex ? acc + 1 : acc),
+    0
+  );
+  const quizPercent =
+    quizQuestions.length > 0 ? Math.round((correctCount / quizQuestions.length) * 100) : 0;
+
+  const handleSubmitQuiz = async () => {
+    setQuizSubmitted(true);
+    if (quizPercent >= 75) {
+      await addAchievement({
+        title: `Quiz Passed: ${quizTopic}`,
+        category: 'Upskill',
+        description: `Scored ${quizPercent}% on AI-generated technical assessment.`,
+        points: 75,
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-mono text-blue-400">03. Learn & Upskill</p>
+          <h1 className="font-display text-2xl font-bold text-white mt-1">
+            Career Gap Detector, Courses & AI Quizzes
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Benchmark your skills against <span className="text-slate-200">{profile.careerGoal}</span> and validate mastery.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRunGapDetector}
+          disabled={gapLoading}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
+        >
+          {gapLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+          {gapLoading ? 'Detecting Skill Gaps...' : 'Run Career Gap Detector'}
+        </button>
+      </div>
+
+      {gapError && (
+        <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
+          {gapError}
+        </div>
+      )}
+
+      {/* AI Gap Analysis Output */}
+      {gapResult && (
+        <div className="glass-elevated rounded-xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-white">Career Gap Report</h2>
+              <p className="text-sm text-slate-300 mt-1">{gapResult.gapSummary}</p>
+            </div>
+            <span className="font-mono text-lg font-bold text-blue-400 tabular-nums">
+              {gapResult.roleCoveragePercent}% Role Coverage
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold text-amber-400">Detected Missing Skills</h3>
+              <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
+                {gapResult.missingSkills.map((ms) => (
+                  <div key={ms.name} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white">
+                        {ms.name} <span className="text-xs text-slate-400">· {ms.priority}</span>
+                      </p>
+                      <p className="text-xs text-slate-400 mt-0.5">{ms.reason}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addSkill({
+                          name: ms.name,
+                          category: ms.category,
+                          proficiency: 15,
+                          status: 'Missing',
+                          targetRoleRequired: true,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-xs text-blue-300 whitespace-nowrap shrink-0"
+                    >
+                      + Track
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold text-blue-400">Recommended Learning Paths</h3>
+              <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
+                {gapResult.recommendedCourses.map((rc) => (
+                  <div key={rc.title} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white">{rc.title}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {rc.provider} · Target: {rc.skillTarget} · {rc.duration}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addCourse({
+                          title: rc.title,
+                          provider: rc.provider,
+                          skillTarget: rc.skillTarget,
+                          duration: rc.duration,
+                          status: 'In Progress',
+                          progressPercent: 10,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-md bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/35 text-xs text-violet-300 whitespace-nowrap shrink-0"
+                    >
+                      + Enroll
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tracked Skills & Courses */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4">
+          <h2 className="font-display text-lg font-semibold text-white">Tracked Skills</h2>
+
+          <form onSubmit={handleAddSkill} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={newSkillName}
+              onChange={(e) => setNewSkillName(e.target.value)}
+              placeholder="Add skill (e.g., LangChain)"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <input
+              type="text"
+              value={newSkillCat}
+              onChange={(e) => setNewSkillCat(e.target.value)}
+              placeholder="Category"
+              className="sm:w-36 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add
+            </button>
+          </form>
+
+          <div className="divide-y divide-slate-800/80">
+            {skills.map((s) => (
+              <div key={s.id} className="py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-white truncate">{s.name}</p>
+                  <p className="text-xs text-slate-400">
+                    {s.category} · <span className="font-mono tabular-nums">{s.proficiency}%</span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={s.status}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as 'Acquired' | 'In Progress' | 'Missing';
+                      const nextProf = nextStatus === 'Acquired' ? 85 : nextStatus === 'In Progress' ? 50 : 15;
+                      updateSkill(s.id, { status: nextStatus, proficiency: nextProf });
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                  >
+                    <option value="Acquired">Acquired</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Missing">Missing</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => deleteSkill(s.id)}
+                    aria-label={`Remove ${s.name}`}
+                    className="p-1.5 text-slate-500 hover:text-rose-400"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Courses */}
+        <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-semibold text-white">Courses & Learning Progress</h2>
+            <GraduationCap className="w-4 h-4 text-blue-400" />
+          </div>
+
+          <div className="space-y-3">
+            {courses.map((c) => (
+              <div key={c.id} className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-white">{c.title}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {c.provider} · {c.skillTarget} {c.duration ? `· ${c.duration}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs text-blue-400 tabular-nums shrink-0">
+                    {c.progressPercent}%
+                  </span>
+                </div>
+
+                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 transition-all duration-300"
+                    style={{ width: `${c.progressPercent}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-slate-400">Status: {c.status}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCourse(c.id, {
+                          status: 'In Progress',
+                          progressPercent: Math.min(100, c.progressPercent + 25),
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-md border border-slate-700 hover:border-slate-500 text-xs text-slate-200"
+                    >
+                      +25% Progress
+                    </button>
+                    {c.status !== 'Completed' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCourse(c.id, { status: 'Completed', progressPercent: 100 })
+                        }
+                        className="px-2.5 py-1 rounded-md bg-emerald-600/20 border border-emerald-500/40 text-xs text-emerald-300"
+                      >
+                        Mark Complete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* AI Quiz Generator */}
+      <div className="glass-surface rounded-xl p-6 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-white">AI-Generated Skill Quiz</h2>
+            <p className="text-xs text-slate-400">
+              Test your real readiness on any skill from your Career DNA.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={quizTopic}
+              onChange={(e) => setQuizTopic(e.target.value)}
+              placeholder="Topic (e.g., PyTorch, RAG, TypeScript)"
+              className="px-3.5 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <button
+              type="button"
+              onClick={handleStartQuiz}
+              disabled={quizLoading}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
+            >
+              {quizLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <HelpCircle className="w-3.5 h-3.5" />}
+              Generate Quiz
+            </button>
+          </div>
+        </div>
+
+        {quizError && (
+          <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
+            {quizError}
+          </div>
+        )}
+
+        {quizQuestions.length > 0 && (
+          <div className="space-y-4">
+            {quizQuestions.map((q, qIdx) => (
+              <div key={qIdx} className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-3">
+                <p className="text-sm font-medium text-white">
+                  {qIdx + 1}. {q.question}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {q.options.map((opt, oIdx) => {
+                    const chosen = selectedAnswers[qIdx] === oIdx;
+                    const isCorrect = q.correctIndex === oIdx;
+                    let borderClass = 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-600';
+                    if (quizSubmitted) {
+                      if (isCorrect) borderClass = 'border-emerald-500 bg-emerald-950/40 text-emerald-200';
+                      else if (chosen) borderClass = 'border-rose-500 bg-rose-950/40 text-rose-200';
+                    } else if (chosen) {
+                      borderClass = 'border-blue-500 bg-blue-950/40 text-white';
+                    }
+                    return (
+                      <button
+                        key={oIdx}
+                        type="button"
+                        disabled={quizSubmitted}
+                        onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
+                        className={`p-3 rounded-lg border text-left text-xs transition-colors ${borderClass}`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                {quizSubmitted && (
+                  <p className="text-xs text-slate-400 pt-1">Explanation: {q.explanation}</p>
+                )}
+              </div>
+            ))}
+
+            <div className="flex items-center justify-between gap-4">
+              {quizSubmitted ? (
+                <div className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Score: <span className="font-mono tabular-nums">{correctCount}/{quizQuestions.length} ({quizPercent}%)</span>
+                </div>
+              ) : (
+                <span className="text-xs text-slate-400">
+                  Answered {Object.keys(selectedAnswers).length} of {quizQuestions.length}
+                </span>
+              )}
+
+              {!quizSubmitted && (
+                <button
+                  type="button"
+                  onClick={handleSubmitQuiz}
+                  className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white"
+                >
+                  Submit Quiz
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
