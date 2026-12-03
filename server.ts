@@ -566,6 +566,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    app.use('/api/*', (_req: Request, res: Response) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
+    });
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));
