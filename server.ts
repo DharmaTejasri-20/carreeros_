@@ -28,37 +28,76 @@ function getAiClient(): GoogleGenAI {
   });
 }
 
-function formatAiError(err: unknown): { status: number; message: string } {
+function formatAiError(err: unknown): { status: number; message: string; code: string } {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('GEMINI_API_KEY is not configured')) {
-    return { status: 503, message: 'Gemini API key is not configured. Add GEMINI_API_KEY in Settings > Secrets.' };
+    return {
+      status: 503,
+      code: 'not_configured',
+      message: 'Gemini AI key is not configured. Add GEMINI_API_KEY in environment secrets.',
+    };
   }
   if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-    return { status: 403, message: 'Gemini API authentication failed. Please verify GEMINI_API_KEY in Settings > Secrets.' };
+    return {
+      status: 403,
+      code: 'auth_expired',
+      message: 'Gemini API authentication failed. Please verify GEMINI_API_KEY in secrets.',
+    };
   }
   if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-    return { status: 429, message: 'Gemini API rate limit reached. Please wait a moment and try again.' };
+    return {
+      status: 429,
+      code: 'rate_limit',
+      message: 'AI rate limit reached. Wait 20-30 seconds and retry.',
+    };
   }
-  return { status: 500, message: `AI service error: ${msg}` };
+  return { status: 500, code: 'server', message: `AI service error: ${msg}` };
 }
 
 function summarizeProfile(profile: Record<string, unknown> | undefined): string {
   if (!profile) return 'No student profile provided.';
   const skills = Array.isArray(profile.technicalSkills) ? profile.technicalSkills.join(', ') : '';
+  const confidence =
+    profile.skillConfidence && typeof profile.skillConfidence === 'object'
+      ? Object.entries(profile.skillConfidence as Record<string, number>)
+          .map(([k, v]) => `${k}: ${v}/5`)
+          .join(', ')
+      : '';
   const interests = Array.isArray(profile.interests) ? profile.interests.join(', ') : '';
+  const altRoles = Array.isArray(profile.alternativeRoles) ? profile.alternativeRoles.join(', ') : '';
+
   return [
     `Name: ${String(profile.name || 'Student')}`,
     `College: ${String(profile.college || 'University')}`,
     `Degree & Branch: ${String(profile.degree || '')} in ${String(profile.branch || '')}`,
-    `Academic Year: ${String(profile.academicYear || '')}`,
+    `Academic Year: ${String(profile.academicYear || '')}${profile.graduationTimeline ? ` (Graduating ${String(profile.graduationTimeline)})` : ''}`,
     `Experience Level: ${String(profile.experienceLevel || 'Beginner')}`,
     `Target Career Goal: ${String(profile.careerGoal || 'Software / AI Engineering')}`,
+    `Goal Type: ${String(profile.goalType || 'Internship')}`,
+    `Alternative Roles: ${altRoles || 'None specified'}`,
+    `Weekly Learning Pace: ${String(profile.weeklyLearningHours ?? 10)} hours/week`,
+    `Preferred Location: ${String(profile.preferredLocation || 'Flexible / Remote')}`,
     `Current Technical Skills: ${skills || 'None listed yet'}`,
+    confidence ? `Self-Rated Confidence: ${confidence}` : '',
     `Interests: ${interests || 'Technology'}`,
     `Existing Projects: ${String(profile.existingProjects || 'None listed')}`,
     `Readiness Score: ${String(profile.readinessScore ?? 0)}/100`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
+
+const groundingSchema = {
+  type: Type.OBJECT,
+  properties: {
+    dataUsed: { type: Type.ARRAY, items: { type: Type.STRING } },
+    whySelected: { type: Type.STRING },
+    estimatedTime: { type: Type.STRING },
+    expectedImpact: { type: Type.STRING },
+    completionCriteria: { type: Type.STRING },
+  },
+  required: ['dataUsed', 'whySelected', 'estimatedTime', 'expectedImpact', 'completionCriteria'],
+};
 
 async function generateJson<T>(prompt: string, systemInstruction: string, schema: Record<string, unknown>): Promise<T> {
   const ai = getAiClient();
@@ -87,7 +126,64 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// 01 - DISCOVER: Career assessment, emerging roles, interest & skill analysis
+// Onboarding: Personalized First 7 Days execution plan
+app.post('/api/ai/first7days', async (req: Request, res: Response) => {
+  try {
+    const { profile } = req.body as { profile?: Record<string, unknown> };
+    if (!profile || typeof profile !== 'object') {
+      res.status(400).json({ error: 'Student profile is required.' });
+      return;
+    }
+
+    const prompt = `Create a realistic, high-impact "First 7 Days" career launch plan tailored to this student's weekly hours, skill confidence, and goal.
+${summarizeProfile(profile)}
+Return exactly 7 daily items (day 1 through 7). Each item must map targetModule to one of: "discover", "roadmap", "learn", "build", "opportunities", "identity", "jobs".`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Launch Planner. Produce concrete, non-overwhelming daily actions (<60 min each) that generate visible proof of ability and prepare the student for internships or jobs.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          planSummary: { type: Type.STRING },
+          grounding: groundingSchema,
+          days: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                day: { type: Type.NUMBER },
+                title: { type: Type.STRING },
+                estimatedMinutes: { type: Type.NUMBER },
+                reason: { type: Type.STRING },
+                completionCriteria: { type: Type.STRING },
+                expectedOutcome: { type: Type.STRING },
+                targetModule: { type: Type.STRING },
+              },
+              required: [
+                'day',
+                'title',
+                'estimatedMinutes',
+                'reason',
+                'completionCriteria',
+                'expectedOutcome',
+                'targetModule',
+              ],
+            },
+          },
+        },
+        required: ['planSummary', 'grounding', 'days'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
+  }
+});
+
+// 01 - DISCOVER: Career assessment, emerging roles, market overview & day-in-life
 app.post('/api/ai/discover', async (req: Request, res: Response) => {
   try {
     const { profile, focusPrompt } = req.body as {
@@ -105,13 +201,15 @@ Additional student prompt/preferences: ${String(focusPrompt || 'Recommend top ma
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Discover Engine, an elite university career strategist. Be specific, practical, and grounded in current engineering and AI industry hiring standards. Keep text concise and actionable.',
+      'You are CareerOS Discover Engine, an elite university career strategist. Be specific, honest about tradeoffs, and grounded in current engineering hiring expectations. Never fabricate salary guarantees or fake statistics.',
       {
         type: Type.OBJECT,
         properties: {
           headlineSummary: { type: Type.STRING },
+          marketOverview: { type: Type.STRING },
           strengthSignals: { type: Type.ARRAY, items: { type: Type.STRING } },
           growthEdges: { type: Type.ARRAY, items: { type: Type.STRING } },
+          grounding: groundingSchema,
           recommendations: {
             type: Type.ARRAY,
             items: {
@@ -123,19 +221,28 @@ Additional student prompt/preferences: ${String(focusPrompt || 'Recommend top ma
                 whyItFits: { type: Type.STRING },
                 keySkillsNeeded: { type: Type.ARRAY, items: { type: Type.STRING } },
                 avgInternshipOutlook: { type: Type.STRING },
+                dayInLifeSummary: { type: Type.STRING },
               },
-              required: ['role', 'fitScore', 'isEmerging', 'whyItFits', 'keySkillsNeeded', 'avgInternshipOutlook'],
+              required: [
+                'role',
+                'fitScore',
+                'isEmerging',
+                'whyItFits',
+                'keySkillsNeeded',
+                'avgInternshipOutlook',
+                'dayInLifeSummary',
+              ],
             },
           },
         },
-        required: ['headlineSummary', 'strengthSignals', 'growthEdges', 'recommendations'],
+        required: ['headlineSummary', 'marketOverview', 'strengthSignals', 'growthEdges', 'grounding', 'recommendations'],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -159,14 +266,15 @@ app.post('/api/ai/roadmap', async (req: Request, res: Response) => {
     const prompt = `Build a personalized ${tf} career roadmap for this student.
 ${summarizeProfile(profile)}
 ${doneList}
-Generate 6 structured milestones spanning the ${tf} horizon, 3 high-impact daily tasks for today, and 2 adaptive next-step recommendations.`;
+Generate 6 structured milestones spanning the ${tf} horizon (each with a clear definitionOfDone and expectedOutcome), 3 high-impact daily tasks for today (each with reason, requiredSkill, expectedOutcome, completionCriteria, targetModule), and 2 adaptive notes.`;
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Roadmap Architect. Return realistic weekly milestones, concrete daily actions, and adaptive guidance tailored to the exact target career goal and student academic year.',
+      'You are CareerOS Roadmap Architect. Return realistic weekly milestones respecting the student weekly learning hours, with concrete definitions of done and grounded daily actions.',
       {
         type: Type.OBJECT,
         properties: {
+          grounding: groundingSchema,
           milestones: {
             type: Type.ARRAY,
             items: {
@@ -177,9 +285,11 @@ Generate 6 structured milestones spanning the ${tf} horizon, 3 high-impact daily
                 title: { type: Type.STRING },
                 focusArea: { type: Type.STRING },
                 deliverable: { type: Type.STRING },
+                definitionOfDone: { type: Type.STRING },
+                expectedOutcome: { type: Type.STRING },
                 completed: { type: Type.BOOLEAN },
               },
-              required: ['id', 'weekRange', 'title', 'focusArea', 'deliverable', 'completed'],
+              required: ['id', 'weekRange', 'title', 'focusArea', 'deliverable', 'definitionOfDone', 'expectedOutcome', 'completed'],
             },
           },
           dailyTasks: {
@@ -190,22 +300,38 @@ Generate 6 structured milestones spanning the ${tf} horizon, 3 high-impact daily
                 id: { type: Type.STRING },
                 title: { type: Type.STRING },
                 moduleTag: { type: Type.STRING },
+                targetModule: { type: Type.STRING },
                 estimatedMinutes: { type: Type.NUMBER },
+                requiredSkill: { type: Type.STRING },
+                reason: { type: Type.STRING },
+                expectedOutcome: { type: Type.STRING },
+                completionCriteria: { type: Type.STRING },
                 completed: { type: Type.BOOLEAN },
               },
-              required: ['id', 'title', 'moduleTag', 'estimatedMinutes', 'completed'],
+              required: [
+                'id',
+                'title',
+                'moduleTag',
+                'targetModule',
+                'estimatedMinutes',
+                'requiredSkill',
+                'reason',
+                'expectedOutcome',
+                'completionCriteria',
+                'completed',
+              ],
             },
           },
           adaptiveNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ['milestones', 'dailyTasks', 'adaptiveNotes'],
+        required: ['grounding', 'milestones', 'dailyTasks', 'adaptiveNotes'],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -218,18 +344,19 @@ app.post('/api/ai/skill-gap', async (req: Request, res: Response) => {
       return;
     }
 
-    const prompt = `Perform a Career Gap Analysis comparing this student's current technical skills against industry requirements for their dream role.
+    const prompt = `Perform a Career Gap Analysis comparing this student's current technical skills against industry requirements for their target role.
 ${summarizeProfile(profile)}
-Identify 5 missing or weak high-priority skills and 4 recommended courses/learning paths.`;
+Identify 5 missing or weak high-priority skills (with estimatedHours to reach interview readiness) and 4 recommended courses/learning paths.`;
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Skill Gap Detector. Compare current student skills with dream role hiring bar and output concrete missing skills and high-signal courses.',
+      'You are CareerOS Skill Gap Detector. Compare current student skills with target role hiring bar and output concrete missing skills, why they matter in interviews, and high-signal courses.',
       {
         type: Type.OBJECT,
         properties: {
           gapSummary: { type: Type.STRING },
           roleCoveragePercent: { type: Type.NUMBER },
+          grounding: groundingSchema,
           missingSkills: {
             type: Type.ARRAY,
             items: {
@@ -239,8 +366,9 @@ Identify 5 missing or weak high-priority skills and 4 recommended courses/learni
                 category: { type: Type.STRING },
                 priority: { type: Type.STRING },
                 reason: { type: Type.STRING },
+                estimatedHours: { type: Type.NUMBER },
               },
-              required: ['name', 'category', 'priority', 'reason'],
+              required: ['name', 'category', 'priority', 'reason', 'estimatedHours'],
             },
           },
           recommendedCourses: {
@@ -257,14 +385,14 @@ Identify 5 missing or weak high-priority skills and 4 recommended courses/learni
             },
           },
         },
-        required: ['gapSummary', 'roleCoveragePercent', 'missingSkills', 'recommendedCourses'],
+        required: ['gapSummary', 'roleCoveragePercent', 'grounding', 'missingSkills', 'recommendedCourses'],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -306,8 +434,8 @@ app.post('/api/ai/quiz', async (req: Request, res: Response) => {
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -329,10 +457,11 @@ Focus / theme requested: ${String(focusArea || 'High-impact portfolio projects t
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Project Architect. Suggest realistic, resume-differentiating projects (avoid cliché todo apps) with concrete tech stacks and 4-step build roadmaps.',
+      'You are CareerOS Project Architect. Suggest realistic, resume-differentiating projects (avoid cliché todo apps) with concrete tech stacks, 4-step build roadmaps, and 3 measurable acceptanceCriteria.',
       {
         type: Type.OBJECT,
         properties: {
+          grounding: groundingSchema,
           projects: {
             type: Type.ARRAY,
             items: {
@@ -342,20 +471,21 @@ Focus / theme requested: ${String(focusArea || 'High-impact portfolio projects t
                 description: { type: Type.STRING },
                 techStack: { type: Type.ARRAY, items: { type: Type.STRING } },
                 roadmapSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                acceptanceCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
                 impactPitch: { type: Type.STRING },
               },
-              required: ['title', 'description', 'techStack', 'roadmapSteps', 'impactPitch'],
+              required: ['title', 'description', 'techStack', 'roadmapSteps', 'acceptanceCriteria', 'impactPitch'],
             },
           },
         },
-        required: ['projects'],
+        required: ['grounding', 'projects'],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -379,40 +509,87 @@ GitHub URL/Handle: ${String(githubHandle || profile.githubUrl || 'Not provided')
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Executive Identity Coach and ATS Recruiter. Provide an objective ATS alignment score (0-100), missing keywords, upgraded resume bullet points, a crisp LinkedIn headline, GitHub profile recommendations, and a 3-sentence professional bio.',
+      'You are CareerOS Executive Identity Coach and ATS Recruiter. Provide an objective ATS alignment score (0-100), clear atsScoreExplanation, missing keywords, quantified resume bullet points, a crisp LinkedIn headline and LinkedIn About summary, GitHub recommendations, and a 3-sentence bio.',
       {
         type: Type.OBJECT,
         properties: {
           atsScore: { type: Type.NUMBER },
+          atsScoreExplanation: { type: Type.STRING },
           atsFeedback: { type: Type.STRING },
           missingKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
           improvedBullets: { type: Type.ARRAY, items: { type: Type.STRING } },
           linkedinHeadline: { type: Type.STRING },
+          linkedinSummary: { type: Type.STRING },
           linkedinTips: { type: Type.ARRAY, items: { type: Type.STRING } },
           githubInsights: { type: Type.ARRAY, items: { type: Type.STRING } },
           professionalBio: { type: Type.STRING },
+          grounding: groundingSchema,
         },
         required: [
           'atsScore',
+          'atsScoreExplanation',
           'atsFeedback',
           'missingKeywords',
           'improvedBullets',
           'linkedinHeadline',
+          'linkedinSummary',
           'linkedinTips',
           'githubInsights',
           'professionalBio',
+          'grounding',
         ],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
-// 07 - INTERNSHIPS & JOBS: Resume-based interview questions & Mock Interview evaluation
+// 07A - INTERNSHIPS & JOBS: Role-Specific Resume & Cover Letter Tailoring
+app.post('/api/ai/job-tailor', async (req: Request, res: Response) => {
+  try {
+    const { profile, company, targetRole, jobDescription } = req.body as {
+      profile?: Record<string, unknown>;
+      company?: string;
+      targetRole?: string;
+      jobDescription?: string;
+    };
+    if (!profile || !targetRole) {
+      res.status(400).json({ error: 'Student profile and target role are required.' });
+      return;
+    }
+
+    const prompt = `Tailor application materials for ${String(targetRole)} at ${String(company || 'Target Company')}.
+${summarizeProfile(profile)}
+Job Description / Key Requirements: ${String(jobDescription || 'Standard undergraduate internship/entry-level requirements for this role.')}`;
+
+    const result = await generateJson(
+      prompt,
+      'You are CareerOS Application Strategist. Output a tailored resume summary + quantified bullets, a concise 3-paragraph cover letter, key keyword matches, and grounding explanation. Never invent fake credentials or unverified experience.',
+      {
+        type: Type.OBJECT,
+        properties: {
+          matchScoreEstimate: { type: Type.NUMBER },
+          tailoredResume: { type: Type.STRING },
+          coverLetter: { type: Type.STRING },
+          matchedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+          grounding: groundingSchema,
+        },
+        required: ['matchScoreEstimate', 'tailoredResume', 'coverLetter', 'matchedKeywords', 'grounding'],
+      }
+    );
+
+    res.json(result);
+  } catch (err) {
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
+  }
+});
+
+// 07B - INTERNSHIPS & JOBS: Resume-based interview questions & Mock Interview evaluation
 app.post('/api/ai/interview', async (req: Request, res: Response) => {
   try {
     const { mode, profile, targetRole, company, question, answer } = req.body as {
@@ -485,8 +662,8 @@ ${summarizeProfile(profile)}`;
 
     res.json(generated);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 
@@ -527,11 +704,12 @@ ${message.trim()}`;
     const result = await generateJson(
       prompt,
       `You are the CareerOS Central AI Career Agent. You connect all 8 CareerOS modules (Discover, Roadmap, Learn & Upskill, Build & Showcase, Opportunities, Professional Identity, Internships & Jobs, and Agent).
-Always ground advice in the student's actual profile, skills, projects, and roadmap progress. Be crisp, encouraging, structured, and actionable. Return a clear markdown-formatted reply plus up to 3 concrete recommended actions linked to specific module keys: "discover", "roadmap", "learn", "build", "opportunities", "identity", "jobs".`,
+Always ground advice in the student's actual profile, skills, projects, and roadmap progress. Be crisp, structured, and actionable. Return a clear reply, explicit grounding metadata (dataUsed, whySelected, estimatedTime, expectedImpact, completionCriteria), and up to 3 concrete recommended actions linked to specific module keys ("discover", "roadmap", "learn", "build", "opportunities", "identity", "jobs") with actionType ("roadmap_milestone", "daily_task", or "project").`,
       {
         type: Type.OBJECT,
         properties: {
           reply: { type: Type.STRING },
+          grounding: groundingSchema,
           nextBestActions: {
             type: Type.ARRAY,
             items: {
@@ -540,19 +718,21 @@ Always ground advice in the student's actual profile, skills, projects, and road
                 title: { type: Type.STRING },
                 targetModule: { type: Type.STRING },
                 reason: { type: Type.STRING },
+                actionType: { type: Type.STRING },
+                estimatedMinutes: { type: Type.NUMBER },
               },
-              required: ['title', 'targetModule', 'reason'],
+              required: ['title', 'targetModule', 'reason', 'actionType', 'estimatedMinutes'],
             },
           },
         },
-        required: ['reply', 'nextBestActions'],
+        required: ['reply', 'grounding', 'nextBestActions'],
       }
     );
 
     res.json(result);
   } catch (err) {
-    const { status, message } = formatAiError(err);
-    res.status(status).json({ error: message });
+    const { status, message, code } = formatAiError(err);
+    res.status(status).json({ error: message, code });
   }
 });
 

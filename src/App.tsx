@@ -1,20 +1,56 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
+import { ModuleSkeleton } from './components/StateNotice';
 import { CareerProvider, useCareer } from './context/CareerContext';
 import { LandingPage } from './components/LandingPage';
 import { AuthOnboarding } from './components/AuthOnboarding';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
-import { DashboardHome } from './components/DashboardHome';
-import { ProfileView } from './components/ProfileView';
-import { DiscoverModule } from './modules/DiscoverModule';
-import { RoadmapModule } from './modules/RoadmapModule';
-import { LearnModule } from './modules/LearnModule';
-import { BuildModule } from './modules/BuildModule';
-import { OpportunitiesModule } from './modules/OpportunitiesModule';
-import { IdentityModule } from './modules/IdentityModule';
-import { JobsModule } from './modules/JobsModule';
-import { AgentModule } from './modules/AgentModule';
+
+const DashboardHome = lazy(() =>
+  import('./components/DashboardHome').then((m) => ({ default: m.DashboardHome }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const DiscoverModule = lazy(() =>
+  import('./modules/DiscoverModule').then((m) => ({ default: m.DiscoverModule }))
+);
+const RoadmapModule = lazy(() =>
+  import('./modules/RoadmapModule').then((m) => ({ default: m.RoadmapModule }))
+);
+const LearnModule = lazy(() =>
+  import('./modules/LearnModule').then((m) => ({ default: m.LearnModule }))
+);
+const BuildModule = lazy(() =>
+  import('./modules/BuildModule').then((m) => ({ default: m.BuildModule }))
+);
+const OpportunitiesModule = lazy(() =>
+  import('./modules/OpportunitiesModule').then((m) => ({ default: m.OpportunitiesModule }))
+);
+const IdentityModule = lazy(() =>
+  import('./modules/IdentityModule').then((m) => ({ default: m.IdentityModule }))
+);
+const JobsModule = lazy(() =>
+  import('./modules/JobsModule').then((m) => ({ default: m.JobsModule }))
+);
+const AgentModule = lazy(() =>
+  import('./modules/AgentModule').then((m) => ({ default: m.AgentModule }))
+);
+
+const MODULE_LABELS: Record<string, string> = {
+  dashboard: 'Dashboard',
+  discover: 'Discover',
+  roadmap: 'Roadmap',
+  learn: 'Learn & Upskill',
+  build: 'Build & Showcase',
+  opportunities: 'Opportunities',
+  identity: 'Professional Identity',
+  jobs: 'Internships & Jobs',
+  agent: 'AI Career Agent',
+  profile: 'Profile',
+};
 
 function CareerOSRouter() {
   const {
@@ -31,8 +67,12 @@ function CareerOSRouter() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#080D1A] flex items-center justify-center text-slate-300 gap-3">
-        <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen bg-[#080D1A] flex items-center justify-center text-slate-300 gap-3"
+      >
+        <Loader2 className="w-5 h-5 animate-spin text-blue-500" aria-hidden="true" />
         <span className="text-sm font-medium">Initializing CareerOS...</span>
       </div>
     );
@@ -77,7 +117,13 @@ function CareerOSRouter() {
     }
   };
 
-  return <WorkspaceLayout>{renderModule()}</WorkspaceLayout>;
+  return (
+    <WorkspaceLayout>
+      <ModuleErrorBoundary moduleName={MODULE_LABELS[activeModule] || 'Workspace'}>
+        <Suspense fallback={<ModuleSkeleton rows={4} />}>{renderModule()}</Suspense>
+      </ModuleErrorBoundary>
+    </WorkspaceLayout>
+  );
 }
 
 export default function App() {

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Loader2, Plus, X } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
-import type { AcademicYear, ExperienceLevel } from '../types/career';
+import type { AcademicYear, CareerGoalType, ExperienceLevel } from '../types/career';
 
 export function ProfileView() {
   const { profile, updateProfileFields } = useCareer();
@@ -10,9 +10,24 @@ export function ProfileView() {
   const [degree, setDegree] = useState(profile?.degree || '');
   const [branch, setBranch] = useState(profile?.branch || '');
   const [academicYear, setAcademicYear] = useState<AcademicYear>(profile?.academicYear || '3rd Year');
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(profile?.experienceLevel || 'Intermediate');
+  const [graduationTimeline, setGraduationTimeline] = useState(profile?.graduationTimeline || '');
+  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
+    profile?.experienceLevel || 'Intermediate'
+  );
   const [careerGoal, setCareerGoal] = useState(profile?.careerGoal || '');
+  const [goalType, setGoalType] = useState<CareerGoalType>(profile?.goalType || 'Internship');
+  const [weeklyLearningHours, setWeeklyLearningHours] = useState<number>(
+    profile?.weeklyLearningHours ?? 10
+  );
+  const [preferredLocation, setPreferredLocation] = useState(profile?.preferredLocation || '');
+  const [alternativeRoles, setAlternativeRoles] = useState<string[]>(
+    profile?.alternativeRoles || []
+  );
+  const [altInput, setAltInput] = useState('');
   const [technicalSkills, setTechnicalSkills] = useState<string[]>(profile?.technicalSkills || []);
+  const [skillConfidence, setSkillConfidence] = useState<Record<string, number>>(
+    profile?.skillConfidence || {}
+  );
   const [skillInput, setSkillInput] = useState('');
   const [interests, setInterests] = useState<string[]>(profile?.interests || []);
   const [interestInput, setInterestInput] = useState('');
@@ -39,9 +54,15 @@ export function ProfileView() {
         degree: degree.trim(),
         branch: branch.trim(),
         academicYear,
+        graduationTimeline: graduationTimeline.trim(),
         experienceLevel,
         careerGoal: careerGoal.trim(),
+        goalType,
+        weeklyLearningHours,
+        preferredLocation: preferredLocation.trim(),
+        alternativeRoles,
         technicalSkills,
+        skillConfidence,
         interests,
         existingProjects: existingProjects.trim(),
       });
@@ -56,7 +77,7 @@ export function ProfileView() {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Student Profile & Career DNA</h1>
+        <h1 className="font-display text-2xl font-bold text-white">Student Profile &amp; Career DNA</h1>
         <p className="text-sm text-slate-400 mt-1">
           Every CareerOS module and your AI Career Agent read directly from this shared profile.
         </p>
@@ -64,20 +85,21 @@ export function ProfileView() {
 
       <form onSubmit={handleSave} className="glass-surface rounded-2xl p-6 space-y-5">
         {errorMsg && (
-          <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
+          <div role="alert" className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
             {errorMsg}
           </div>
         )}
         {savedMsg && (
-          <div className="rounded-lg bg-emerald-950/60 border border-emerald-500/40 px-4 py-3 text-sm text-emerald-200">
+          <div role="status" className="rounded-lg bg-emerald-950/60 border border-emerald-500/40 px-4 py-3 text-sm text-emerald-200">
             {savedMsg}
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</label>
+            <label htmlFor="prof-name" className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</label>
             <input
+              id="prof-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -85,8 +107,9 @@ export function ProfileView() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">College</label>
+            <label htmlFor="prof-college" className="block text-xs font-medium text-slate-300 mb-1.5">College</label>
             <input
+              id="prof-college"
               type="text"
               value={college}
               onChange={(e) => setCollege(e.target.value)}
@@ -94,8 +117,9 @@ export function ProfileView() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Degree</label>
+            <label htmlFor="prof-degree" className="block text-xs font-medium text-slate-300 mb-1.5">Degree</label>
             <input
+              id="prof-degree"
               type="text"
               value={degree}
               onChange={(e) => setDegree(e.target.value)}
@@ -103,8 +127,9 @@ export function ProfileView() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Branch</label>
+            <label htmlFor="prof-branch" className="block text-xs font-medium text-slate-300 mb-1.5">Branch</label>
             <input
+              id="prof-branch"
               type="text"
               value={branch}
               onChange={(e) => setBranch(e.target.value)}
@@ -112,8 +137,9 @@ export function ProfileView() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Academic Year</label>
+            <label htmlFor="prof-year" className="block text-xs font-medium text-slate-300 mb-1.5">Academic Year</label>
             <select
+              id="prof-year"
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value as AcademicYear)}
               className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
@@ -124,8 +150,20 @@ export function ProfileView() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Experience Level</label>
+            <label htmlFor="prof-grad" className="block text-xs font-medium text-slate-300 mb-1.5">Graduation Timeline</label>
+            <input
+              id="prof-grad"
+              type="text"
+              value={graduationTimeline}
+              onChange={(e) => setGraduationTimeline(e.target.value)}
+              placeholder="e.g., May 2027"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="prof-exp" className="block text-xs font-medium text-slate-300 mb-1.5">Experience Level</label>
             <select
+              id="prof-exp"
               value={experienceLevel}
               onChange={(e) => setExperienceLevel(e.target.value as ExperienceLevel)}
               className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
@@ -135,11 +173,49 @@ export function ProfileView() {
               ))}
             </select>
           </div>
+          <div>
+            <label htmlFor="prof-goal-type" className="block text-xs font-medium text-slate-300 mb-1.5">Goal Type</label>
+            <select
+              id="prof-goal-type"
+              value={goalType}
+              onChange={(e) => setGoalType(e.target.value as CareerGoalType)}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            >
+              {(['Internship', 'Full-Time Job', 'Research / Grad School'] as CareerGoalType[]).map((gt) => (
+                <option key={gt} value={gt}>{gt}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="prof-loc" className="block text-xs font-medium text-slate-300 mb-1.5">Preferred Location</label>
+            <input
+              id="prof-loc"
+              type="text"
+              value={preferredLocation}
+              onChange={(e) => setPreferredLocation(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="prof-hrs" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Weekly Learning Pace ({weeklyLearningHours} hrs/wk)
+            </label>
+            <input
+              id="prof-hrs"
+              type="range"
+              min={2}
+              max={40}
+              value={weeklyLearningHours}
+              onChange={(e) => setWeeklyLearningHours(Number(e.target.value))}
+              className="w-full accent-blue-500 mt-2"
+            />
+          </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">Target Career Goal</label>
+          <label htmlFor="prof-goal" className="block text-xs font-medium text-slate-300 mb-1.5">Target Career Goal</label>
           <input
+            id="prof-goal"
             type="text"
             value={careerGoal}
             onChange={(e) => setCareerGoal(e.target.value)}
@@ -148,9 +224,49 @@ export function ProfileView() {
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-slate-300">Technical Skills</label>
+          <label htmlFor="prof-alt" className="block text-xs font-medium text-slate-300">Alternative Roles</label>
           <div className="flex gap-2">
             <input
+              id="prof-alt"
+              type="text"
+              value={altInput}
+              onChange={(e) => setAltInput(e.target.value)}
+              placeholder="Add backup role"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const v = altInput.trim();
+                if (v && !alternativeRoles.includes(v)) {
+                  setAlternativeRoles((p) => [...p, v]);
+                  setAltInput('');
+                }
+              }}
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {alternativeRoles.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setAlternativeRoles((p) => p.filter((x) => x !== r))}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs text-slate-200"
+              >
+                {r} <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="prof-skill" className="block text-xs font-medium text-slate-300">Technical Skills &amp; Confidence (1–5)</label>
+          <div className="flex gap-2">
+            <input
+              id="prof-skill"
               type="text"
               value={skillInput}
               onChange={(e) => setSkillInput(e.target.value)}
@@ -163,32 +279,55 @@ export function ProfileView() {
                 const v = skillInput.trim();
                 if (v && !technicalSkills.includes(v)) {
                   setTechnicalSkills((p) => [...p, v]);
+                  setSkillConfidence((prev) => ({ ...prev, [v]: 3 }));
                   setSkillInput('');
                 }
               }}
               className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white inline-flex items-center gap-1"
             >
-              <Plus className="w-3.5 h-3.5" /> Add
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="space-y-1.5">
             {technicalSkills.map((s) => (
-              <button
+              <div
                 key={s}
-                type="button"
-                onClick={() => setTechnicalSkills((p) => p.filter((x) => x !== s))}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600/20 border border-blue-500/40 text-xs text-blue-200"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800 text-xs"
               >
-                {s} <X className="w-3 h-3" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setTechnicalSkills((p) => p.filter((x) => x !== s))}
+                  className="inline-flex items-center gap-1.5 text-blue-200 hover:text-rose-300"
+                >
+                  {s} <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+                <div className="flex items-center gap-1">
+                  <span className="text-slate-400 mr-1">Confidence:</span>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setSkillConfidence((prev) => ({ ...prev, [s]: n }))}
+                      className={`w-6 h-6 rounded font-mono tabular-nums ${
+                        (skillConfidence[s] ?? 3) === n
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-900 text-slate-400 border border-slate-800'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-slate-300">Interests</label>
+          <label htmlFor="prof-int" className="block text-xs font-medium text-slate-300">Interests</label>
           <div className="flex gap-2">
             <input
+              id="prof-int"
               type="text"
               value={interestInput}
               onChange={(e) => setInterestInput(e.target.value)}
@@ -206,7 +345,7 @@ export function ProfileView() {
               }}
               className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white inline-flex items-center gap-1"
             >
-              <Plus className="w-3.5 h-3.5" /> Add
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -217,15 +356,16 @@ export function ProfileView() {
                 onClick={() => setInterests((p) => p.filter((x) => x !== i))}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-600/20 border border-violet-500/40 text-xs text-violet-200"
               >
-                {i} <X className="w-3 h-3" />
+                {i} <X className="w-3 h-3" aria-hidden="true" />
               </button>
             ))}
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">Existing Projects</label>
+          <label htmlFor="prof-proj" className="block text-xs font-medium text-slate-300 mb-1.5">Existing Projects</label>
           <textarea
+            id="prof-proj"
             rows={3}
             value={existingProjects}
             onChange={(e) => setExistingProjects(e.target.value)}
@@ -239,7 +379,7 @@ export function ProfileView() {
             disabled={saving}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-semibold text-white"
           >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}
             Save Profile Changes
           </button>
         </div>

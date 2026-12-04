@@ -1,14 +1,26 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Loader2, Send, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  FolderKanban,
+  ListPlus,
+  Loader2,
+  Map,
+  Send,
+  Trash2,
+} from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import { askCareerAgent } from '../lib/api';
-import type { ModuleKey } from '../types/career';
+import { trackEvent } from '../lib/analytics';
+import { AiGroundingCard } from '../components/AiGroundingCard';
+import { ErrorRetryCard } from '../components/StateNotice';
+import type { AiGroundingMeta, ModuleKey } from '../types/career';
 
 const STARTER_PROMPTS = [
   'What is my highest-leverage action across all 8 modules today?',
   'Detect my top 3 skill gaps for becoming an AI Engineer and suggest projects.',
-  'How should I upgrade my resume and prepare for AI Engineer internships?',
-  'Adapt my 6-month roadmap based on my completed milestones.',
+  'How should I upgrade my resume and prepare for internships?',
+  'Adapt my roadmap based on my completed milestones.',
 ];
 
 const VALID_MODULES: ModuleKey[] = [
@@ -34,14 +46,26 @@ export function AgentModule() {
     appendConversationMessage,
     clearConversations,
     setActiveModule,
+    addCustomDailyTask,
+    saveRoadmap,
+    addProject,
   } = useCareer();
 
   const [input, setInput] = useState('');
+  const [lastPrompt, setLastPrompt] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [latestGrounding, setLatestGrounding] = useState<AiGroundingMeta | null>(null);
   const [suggestedActions, setSuggestedActions] = useState<
-    Array<{ title: string; targetModule: string; reason: string }>
+    Array<{
+      title: string;
+      targetModule: string;
+      reason: string;
+      actionType?: string;
+      estimatedMinutes?: number;
+    }>
   >([]);
+  const [actionFeedback, setActionFeedback] = useState<Record<number, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const contextSummary = useMemo(() => {
@@ -66,7 +90,9 @@ export function AgentModule() {
     if (!clean || sending) return;
     setSending(true);
     setError(null);
+    setLastPrompt(clean);
     setInput('');
+    setActionFeedback({});
 
     try {
       await appendConversationMessage({
@@ -88,15 +114,88 @@ export function AgentModule() {
         moduleContext: 'agent',
       });
 
+      setLatestGrounding(res.grounding || null);
       setSuggestedActions(res.nextBestActions || []);
       setTimeout(() => {
         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
       }, 60);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI Career Agent could not respond.');
+      setError(err);
     } finally {
       setSending(false);
     }
+  };
+
+  const handleCreateTask = async (
+    idx: number,
+    act: { title: string; targetModule: string; reason: string; estimatedMinutes?: number },
+    modKey: ModuleKey
+  ) => {
+    await addCustomDailyTask({
+      title: act.title,
+      moduleTag: modKey,
+      targetModule: modKey,
+      estimatedMinutes: act.estimatedMinutes || 25,
+      reason: act.reason,
+      completionCriteria: 'Verify action outcome inside module.',
+      expectedOutcome: `Advance ${profile.careerGoal} readiness`,
+    });
+    trackEvent('ai_recommendation_accepted', { source: 'agent_task', title: act.title });
+    setActionFeedback((prev) => ({ ...prev, [idx]: 'Added to Today’s Tasks' }));
+  };
+
+  const handleAddToRoadmap = async (
+    idx: number,
+    act: { title: string; targetModule: string; reason: string }
+  ) => {
+    const activeRm = roadmaps[0];
+    if (!activeRm) return;
+    const newMilestone = {
+      id: `ms-${Date.now().toString(36)}`,
+      weekRange: 'Next Sprint',
+      title: act.title,
+      focusArea: act.targetModule,
+      deliverable: act.reason,
+      definitionOfDone: 'Completed and verified with tangible artifact.',
+      expectedOutcome: `Stronger ${profile.careerGoal} alignment`,
+      completed: false,
+    };
+    await saveRoadmap(
+      {
+        timeframe: activeRm.timeframe,
+        careerGoal: activeRm.careerGoal,
+        milestones: [...activeRm.milestones, newMilestone],
+        dailyTasks: activeRm.dailyTasks,
+        progressPercent: activeRm.progressPercent,
+      },
+      activeRm.id
+    );
+    trackEvent('ai_recommendation_accepted', { source: 'agent_roadmap', title: act.title });
+    setActionFeedback((prev) => ({ ...prev, [idx]: 'Added to Roadmap' }));
+  };
+
+  const handleStartProject = async (
+    idx: number,
+    act: { title: string; reason: string }
+  ) => {
+    await addProject({
+      title: act.title,
+      description: act.reason,
+      techStack: profile.technicalSkills.slice(0, 4),
+      roadmapSteps: [
+        'Scope architecture and acceptance criteria',
+        'Implement core prototype and tests',
+        'Verify & publish repository to GitHub',
+      ],
+      acceptanceCriteria: [
+        'Runs cleanly from README setup',
+        'Includes test coverage or verification output',
+      ],
+      status: 'Planned',
+      aiGenerated: true,
+    });
+    trackEvent('ai_recommendation_accepted', { source: 'agent_project', title: act.title });
+    setActionFeedback((prev) => ({ ...prev, [idx]: 'Created Project in Build' }));
   };
 
   return (
@@ -114,6 +213,9 @@ export function AgentModule() {
             <h1 className="font-display text-2xl font-bold text-white">
               Central Gemini Career Strategist
             </h1>
+            <p className="text-xs text-slate-400 mt-0.5">
+              AI-generated advice grounded in your profile — turn any suggestion directly into a task, milestone, or project.
+            </p>
           </div>
         </div>
 
@@ -122,7 +224,7 @@ export function AgentModule() {
           onClick={() => clearConversations()}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-800 hover:border-slate-600 text-xs text-slate-400 hover:text-white whitespace-nowrap self-start md:self-auto"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           Clear History
         </button>
       </div>
@@ -142,9 +244,17 @@ export function AgentModule() {
         ))}
       </div>
 
+      {latestGrounding && (
+        <AiGroundingCard
+          title="Why your AI Agent recommended this"
+          grounding={latestGrounding}
+          sourceModule="agent"
+        />
+      )}
+
       {/* Chat & Next Best Actions Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 glass-surface rounded-xl flex flex-col h-[540px]">
+        <div className="lg:col-span-8 glass-surface rounded-xl flex flex-col h-[560px]">
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-5 space-y-4">
             {conversations.length === 0 ? (
               <div className="h-full flex items-center justify-center text-sm text-slate-400 text-center px-6">
@@ -170,17 +280,21 @@ export function AgentModule() {
             )}
             {sending && (
               <div className="flex items-center gap-2 text-xs text-blue-400">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Analyzing your Career DNA & workspace state...
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                Analyzing your Career DNA &amp; workspace state...
               </div>
             )}
           </div>
 
-          {error && (
-            <div className="mx-5 mb-2 rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-2.5 text-xs text-rose-200">
-              {error}
+          {error ? (
+            <div className="mx-5 mb-3">
+              <ErrorRetryCard
+                error={error}
+                title="AI Career Agent request failed"
+                onRetry={lastPrompt ? () => sendMessage(lastPrompt) : undefined}
+              />
             </div>
-          )}
+          ) : null}
 
           <form
             onSubmit={(e) => {
@@ -194,6 +308,7 @@ export function AgentModule() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask CareerOS Agent anything about your career plan..."
+              aria-label="Message AI Career Agent"
               className="flex-1 px-4 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
             />
             <button
@@ -201,24 +316,26 @@ export function AgentModule() {
               disabled={sending || !input.trim()}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-semibold text-white whitespace-nowrap"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
               Send
             </button>
           </form>
         </div>
 
-        {/* Cross-Module Next Best Actions */}
-        <div className="lg:col-span-4 glass-surface rounded-xl p-5 space-y-4">
+        {/* Cross-Module Executable Actions */}
+        <div className="lg:col-span-4 glass-surface rounded-xl p-5 space-y-4 overflow-y-auto max-h-[560px]">
           <div>
             <h2 className="font-display text-base font-semibold text-white">Next Best Actions</h2>
             <p className="text-xs text-slate-400">
-              Connected actions across CareerOS modules
+              AI-generated content — review and execute directly into your CareerOS workspace
             </p>
           </div>
 
           {suggestedActions.length === 0 ? (
             <div className="p-4 rounded-lg bg-slate-900/50 border border-slate-800 text-xs text-slate-400 space-y-2">
-              <p>Send a message to receive module-linked next actions tailored to your live CareerOS state.</p>
+              <p>
+                Send a message to receive concrete actions you can turn into tasks, roadmap milestones, or portfolio projects with one click.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -226,21 +343,69 @@ export function AgentModule() {
                 const modKey = VALID_MODULES.includes(act.targetModule as ModuleKey)
                   ? (act.targetModule as ModuleKey)
                   : 'roadmap';
+                const feedback = actionFeedback[idx];
                 return (
                   <div
                     key={idx}
-                    className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2"
+                    className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3"
                   >
-                    <p className="text-sm font-semibold text-white">{act.title}</p>
-                    <p className="text-xs text-slate-400 leading-relaxed">{act.reason}</p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModule(modKey)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
-                    >
-                      Open {modKey} module
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-blue-400 uppercase">
+                          {modKey}
+                        </span>
+                        {act.estimatedMinutes && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            ~{act.estimatedMinutes} min
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-semibold text-white mt-0.5">{act.title}</p>
+                      <p className="text-xs text-slate-300 leading-relaxed mt-1">{act.reason}</p>
+                    </div>
+
+                    {feedback && (
+                      <p className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        {feedback}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleCreateTask(idx, act, modKey)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-xs font-medium text-blue-200"
+                      >
+                        <ListPlus className="w-3 h-3" aria-hidden="true" />
+                        Create a task
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddToRoadmap(idx, act)}
+                        disabled={roadmaps.length === 0}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200 disabled:opacity-50"
+                      >
+                        <Map className="w-3 h-3" aria-hidden="true" />
+                        Add this to my roadmap
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartProject(idx, act)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200"
+                      >
+                        <FolderKanban className="w-3 h-3" aria-hidden="true" />
+                        Start this project
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveModule(modKey)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-blue-400 hover:text-blue-300"
+                      >
+                        Open {modKey} module
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}

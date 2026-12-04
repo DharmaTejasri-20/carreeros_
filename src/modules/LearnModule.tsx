@@ -7,9 +7,12 @@ import {
   Plus,
   Search,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import { generateSkillQuiz, runSkillGapAnalysis } from '../lib/api';
+import { AiGroundingCard } from '../components/AiGroundingCard';
+import { ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
 import type { QuizQuestion, SkillGapResult } from '../types/career';
 
 export function LearnModule() {
@@ -19,6 +22,7 @@ export function LearnModule() {
     courses,
     addSkill,
     updateSkill,
+    recordSkillProgress,
     deleteSkill,
     addCourse,
     updateCourse,
@@ -26,7 +30,7 @@ export function LearnModule() {
   } = useCareer();
 
   const [gapLoading, setGapLoading] = useState(false);
-  const [gapError, setGapError] = useState<string | null>(null);
+  const [gapError, setGapError] = useState<unknown>(null);
   const [gapResult, setGapResult] = useState<SkillGapResult | null>(null);
 
   const [newSkillName, setNewSkillName] = useState('');
@@ -35,7 +39,7 @@ export function LearnModule() {
   // AI Quiz State
   const [quizTopic, setQuizTopic] = useState(skills[0]?.name || 'Python & ML Systems');
   const [quizLoading, setQuizLoading] = useState(false);
-  const [quizError, setQuizError] = useState<string | null>(null);
+  const [quizError, setQuizError] = useState<unknown>(null);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
@@ -49,7 +53,7 @@ export function LearnModule() {
       const data = await runSkillGapAnalysis(profile);
       setGapResult(data);
     } catch (err) {
-      setGapError(err instanceof Error ? err.message : 'Skill gap analysis failed.');
+      setGapError(err);
     } finally {
       setGapLoading(false);
     }
@@ -64,6 +68,7 @@ export function LearnModule() {
       proficiency: 40,
       status: 'In Progress',
       targetRoleRequired: true,
+      whyMatters: `Tracked manually toward ${profile.careerGoal}.`,
     });
     setNewSkillName('');
   };
@@ -78,7 +83,7 @@ export function LearnModule() {
       const res = await generateSkillQuiz(quizTopic.trim(), profile.experienceLevel);
       setQuizQuestions(res.questions || []);
     } catch (err) {
-      setQuizError(err instanceof Error ? err.message : 'Failed to generate quiz.');
+      setQuizError(err);
     } finally {
       setQuizLoading(false);
     }
@@ -93,6 +98,14 @@ export function LearnModule() {
 
   const handleSubmitQuiz = async () => {
     setQuizSubmitted(true);
+    const matchedSkill = skills.find(
+      (s) =>
+        s.name.toLowerCase().includes(quizTopic.trim().toLowerCase()) ||
+        quizTopic.trim().toLowerCase().includes(s.name.toLowerCase())
+    );
+    if (matchedSkill && quizPercent >= 75) {
+      await recordSkillProgress(matchedSkill.id, Math.max(matchedSkill.proficiency, quizPercent));
+    }
     if (quizPercent >= 75) {
       await addAchievement({
         title: `Quiz Passed: ${quizTopic}`,
@@ -107,12 +120,12 @@ export function LearnModule() {
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-blue-400">03. Learn & Upskill</p>
+          <p className="text-xs font-mono text-blue-400">03. Learn &amp; Upskill</p>
           <h1 className="font-display text-2xl font-bold text-white mt-1">
-            Career Gap Detector, Courses & AI Quizzes
+            Career Gap Detector, Skill Progression &amp; AI Quizzes
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Benchmark your skills against <span className="text-slate-200">{profile.careerGoal}</span> and validate mastery.
+            Benchmark your skills against <span className="text-slate-200">{profile.careerGoal}</span>, track study time, and prove mastery.
           </p>
         </div>
 
@@ -122,91 +135,103 @@ export function LearnModule() {
           disabled={gapLoading}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
         >
-          {gapLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+          {gapLoading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
           {gapLoading ? 'Detecting Skill Gaps...' : 'Run Career Gap Detector'}
         </button>
       </div>
 
-      {gapError && (
-        <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
-          {gapError}
-        </div>
-      )}
+      {gapError ? <ErrorRetryCard error={gapError} onRetry={handleRunGapDetector} /> : null}
+      {gapLoading && <ModuleSkeleton rows={2} />}
 
       {/* AI Gap Analysis Output */}
-      {gapResult && (
-        <div className="glass-elevated rounded-xl p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="font-display text-lg font-semibold text-white">Career Gap Report</h2>
-              <p className="text-sm text-slate-300 mt-1">{gapResult.gapSummary}</p>
-            </div>
-            <span className="font-mono text-lg font-bold text-blue-400 tabular-nums">
-              {gapResult.roleCoveragePercent}% Role Coverage
-            </span>
-          </div>
+      {gapResult && !gapLoading && (
+        <div className="space-y-4">
+          <AiGroundingCard
+            title="How Career Gap Detector evaluated your skill bar"
+            grounding={gapResult.grounding}
+            onRegenerate={handleRunGapDetector}
+            regenerating={gapLoading}
+            sourceModule="learn"
+          />
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-amber-400">Detected Missing Skills</h3>
-              <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
-                {gapResult.missingSkills.map((ms) => (
-                  <div key={ms.name} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white">
-                        {ms.name} <span className="text-xs text-slate-400">· {ms.priority}</span>
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">{ms.reason}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addSkill({
-                          name: ms.name,
-                          category: ms.category,
-                          proficiency: 15,
-                          status: 'Missing',
-                          targetRoleRequired: true,
-                        })
-                      }
-                      className="px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-xs text-blue-300 whitespace-nowrap shrink-0"
-                    >
-                      + Track
-                    </button>
-                  </div>
-                ))}
+          <div className="glass-elevated rounded-xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">Career Gap Report</h2>
+                <p className="text-sm text-slate-300 mt-1">{gapResult.gapSummary}</p>
               </div>
+              <span className="font-mono text-lg font-bold text-blue-400 tabular-nums">
+                {gapResult.roleCoveragePercent}% Role Coverage
+              </span>
             </div>
 
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-blue-400">Recommended Learning Paths</h3>
-              <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
-                {gapResult.recommendedCourses.map((rc) => (
-                  <div key={rc.title} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white">{rc.title}</p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {rc.provider} · Target: {rc.skillTarget} · {rc.duration}
-                      </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold text-amber-400">Detected Missing Skills</h3>
+                <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
+                  {gapResult.missingSkills.map((ms) => (
+                    <div key={ms.name} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-white">
+                          {ms.name}{' '}
+                          <span className="text-xs text-slate-400">
+                            · {ms.priority}
+                            {ms.estimatedHours ? ` · ~${ms.estimatedHours}h` : ''}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400">{ms.reason}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addSkill({
+                            name: ms.name,
+                            category: ms.category,
+                            proficiency: 15,
+                            status: 'Missing',
+                            targetRoleRequired: true,
+                            whyMatters: ms.reason.slice(0, 380),
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-md bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-xs text-blue-300 whitespace-nowrap shrink-0"
+                      >
+                        + Track
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addCourse({
-                          title: rc.title,
-                          provider: rc.provider,
-                          skillTarget: rc.skillTarget,
-                          duration: rc.duration,
-                          status: 'In Progress',
-                          progressPercent: 10,
-                        })
-                      }
-                      className="px-2.5 py-1 rounded-md bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/35 text-xs text-violet-300 whitespace-nowrap shrink-0"
-                    >
-                      + Enroll
-                    </button>
-                  </div>
-                ))}
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold text-blue-400">Recommended Learning Paths</h3>
+                <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
+                  {gapResult.recommendedCourses.map((rc) => (
+                    <div key={rc.title} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">{rc.title}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {rc.provider} · Target: {rc.skillTarget} · {rc.duration}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCourse({
+                            title: rc.title,
+                            provider: rc.provider,
+                            skillTarget: rc.skillTarget,
+                            duration: rc.duration,
+                            status: 'In Progress',
+                            progressPercent: 10,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-md bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/35 text-xs text-violet-300 whitespace-nowrap shrink-0"
+                      >
+                        + Enroll
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -216,7 +241,7 @@ export function LearnModule() {
       {/* Tracked Skills & Courses */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-white">Tracked Skills</h2>
+          <h2 className="font-display text-lg font-semibold text-white">Tracked Skills &amp; Growth Log</h2>
 
           <form onSubmit={handleAddSkill} className="flex flex-col sm:flex-row gap-2">
             <input
@@ -237,42 +262,62 @@ export function LearnModule() {
               type="submit"
               className="inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" /> Add
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
             </button>
           </form>
 
           <div className="divide-y divide-slate-800/80">
             {skills.map((s) => (
-              <div key={s.id} className="py-3 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-white truncate">{s.name}</p>
-                  <p className="text-xs text-slate-400">
-                    {s.category} · <span className="font-mono tabular-nums">{s.proficiency}%</span>
-                  </p>
+              <div key={s.id} className="py-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-white truncate">{s.name}</p>
+                    <p className="text-xs text-slate-400">
+                      {s.category} · <span className="font-mono tabular-nums">{s.proficiency}%</span>
+                      {s.history && s.history.length > 1 && (
+                        <span className="text-emerald-400 ml-2">
+                          (+{s.proficiency - s.history[0].proficiency}% since start)
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => recordSkillProgress(s.id, s.proficiency + 15)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-700 hover:border-blue-500/50 text-[11px] text-slate-200"
+                      title="Log +15% practice progress"
+                    >
+                      <TrendingUp className="w-3 h-3 text-blue-400" aria-hidden="true" />
+                      +15%
+                    </button>
+                    <select
+                      aria-label={`Status for ${s.name}`}
+                      value={s.status}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as 'Acquired' | 'In Progress' | 'Missing';
+                        const nextProf = nextStatus === 'Acquired' ? 85 : nextStatus === 'In Progress' ? 50 : 15;
+                        updateSkill(s.id, { status: nextStatus, proficiency: nextProf });
+                      }}
+                      className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                    >
+                      <option value="Acquired">Acquired</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Missing">Missing</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => deleteSkill(s.id)}
+                      aria-label={`Remove ${s.name}`}
+                      className="p-1.5 text-slate-500 hover:text-rose-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
-                    value={s.status}
-                    onChange={(e) => {
-                      const nextStatus = e.target.value as 'Acquired' | 'In Progress' | 'Missing';
-                      const nextProf = nextStatus === 'Acquired' ? 85 : nextStatus === 'In Progress' ? 50 : 15;
-                      updateSkill(s.id, { status: nextStatus, proficiency: nextProf });
-                    }}
-                    className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
-                  >
-                    <option value="Acquired">Acquired</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Missing">Missing</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => deleteSkill(s.id)}
-                    aria-label={`Remove ${s.name}`}
-                    className="p-1.5 text-slate-500 hover:text-rose-400"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                {s.whyMatters && (
+                  <p className="text-[11px] text-slate-400">{s.whyMatters}</p>
+                )}
               </div>
             ))}
           </div>
@@ -281,8 +326,8 @@ export function LearnModule() {
         {/* Courses */}
         <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-white">Courses & Learning Progress</h2>
-            <GraduationCap className="w-4 h-4 text-blue-400" />
+            <h2 className="font-display text-lg font-semibold text-white">Courses &amp; Learning Progress</h2>
+            <GraduationCap className="w-4 h-4 text-blue-400" aria-hidden="true" />
           </div>
 
           <div className="space-y-3">
@@ -345,9 +390,9 @@ export function LearnModule() {
       <div className="glass-surface rounded-xl p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">AI-Generated Skill Quiz</h2>
+            <h2 className="font-display text-lg font-semibold text-white">AI-Generated Skill Verification Quiz</h2>
             <p className="text-xs text-slate-400">
-              Test your real readiness on any skill from your Career DNA.
+              Scoring 75%+ automatically updates matching skill proficiency in your Career DNA.
             </p>
           </div>
           <div className="flex gap-2">
@@ -356,6 +401,7 @@ export function LearnModule() {
               value={quizTopic}
               onChange={(e) => setQuizTopic(e.target.value)}
               placeholder="Topic (e.g., PyTorch, RAG, TypeScript)"
+              aria-label="Quiz skill topic"
               className="px-3.5 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
             />
             <button
@@ -364,17 +410,13 @@ export function LearnModule() {
               disabled={quizLoading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
             >
-              {quizLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <HelpCircle className="w-3.5 h-3.5" />}
+              {quizLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />}
               Generate Quiz
             </button>
           </div>
         </div>
 
-        {quizError && (
-          <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
-            {quizError}
-          </div>
-        )}
+        {quizError ? <ErrorRetryCard error={quizError} onRetry={handleStartQuiz} /> : null}
 
         {quizQuestions.length > 0 && (
           <div className="space-y-4">
@@ -416,8 +458,11 @@ export function LearnModule() {
             <div className="flex items-center justify-between gap-4">
               {quizSubmitted ? (
                 <div className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Score: <span className="font-mono tabular-nums">{correctCount}/{quizQuestions.length} ({quizPercent}%)</span>
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  Score:{' '}
+                  <span className="font-mono tabular-nums">
+                    {correctCount}/{quizQuestions.length} ({quizPercent}%)
+                  </span>
                 </div>
               ) : (
                 <span className="text-xs text-slate-400">

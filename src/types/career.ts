@@ -1,6 +1,7 @@
 export type AcademicYear = '1st Year' | '2nd Year' | '3rd Year' | '4th Year' | 'Graduate';
 export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 export type RoadmapTimeframe = '3-Month' | '6-Month' | '12-Month';
+export type CareerGoalType = 'Internship' | 'Full-Time Job' | 'Research / Grad School';
 
 export type ModuleKey =
   | 'dashboard'
@@ -14,6 +15,26 @@ export type ModuleKey =
   | 'agent'
   | 'profile';
 
+export interface AiGroundingMeta {
+  dataUsed: string[];
+  whySelected: string;
+  estimatedTime: string;
+  expectedImpact: string;
+  completionCriteria: string;
+  sourceLinks?: Array<{ label: string; url: string }>;
+}
+
+export interface First7DayItem {
+  day: number;
+  title: string;
+  estimatedMinutes: number;
+  reason: string;
+  completionCriteria: string;
+  expectedOutcome: string;
+  targetModule: ModuleKey;
+  completed: boolean;
+}
+
 export interface StudentProfile {
   userId: string;
   name: string;
@@ -21,9 +42,15 @@ export interface StudentProfile {
   degree: string;
   branch: string;
   academicYear: AcademicYear;
+  graduationTimeline?: string;
   technicalSkills: string[];
+  skillConfidence?: Record<string, number>;
   interests: string[];
   careerGoal: string;
+  alternativeRoles?: string[];
+  goalType?: CareerGoalType;
+  weeklyLearningHours?: number;
+  preferredLocation?: string;
   existingProjects?: string;
   experienceLevel: ExperienceLevel;
   linkedinUrl?: string;
@@ -31,6 +58,8 @@ export interface StudentProfile {
   portfolioBio?: string;
   resumeSummary?: string;
   readinessScore: number;
+  readinessHistory?: Array<{ date: string; score: number }>;
+  first7DaysPlan?: First7DayItem[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -41,6 +70,8 @@ export interface RoadmapMilestone {
   title: string;
   focusArea: string;
   deliverable: string;
+  definitionOfDone?: string;
+  expectedOutcome?: string;
   completed: boolean;
 }
 
@@ -48,7 +79,14 @@ export interface DailyTask {
   id: string;
   title: string;
   moduleTag: string;
+  targetModule?: ModuleKey;
   estimatedMinutes: number;
+  reason?: string;
+  requiredSkill?: string;
+  expectedOutcome?: string;
+  completionCriteria?: string;
+  dataUsed?: string[];
+  status?: 'pending' | 'in_progress' | 'completed' | 'postponed' | 'dismissed';
   completed: boolean;
 }
 
@@ -72,6 +110,8 @@ export interface SkillDoc {
   proficiency: number;
   status: 'Acquired' | 'In Progress' | 'Missing';
   targetRoleRequired: boolean;
+  whyMatters?: string;
+  history?: Array<{ date: string; proficiency: number }>;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -97,7 +137,10 @@ export interface ProjectDoc {
   description: string;
   techStack: string[];
   roadmapSteps: string[];
+  acceptanceCriteria?: string[];
+  githubChecklist?: Array<{ label: string; done: boolean }>;
   githubUrl?: string;
+  liveDemoUrl?: string;
   status: 'Planned' | 'Building' | 'Showcased';
   aiGenerated: boolean;
   createdAt?: unknown;
@@ -112,6 +155,11 @@ export interface OpportunityDoc {
   type: 'Hackathon' | 'Competition' | 'Workshop' | 'Tech Event';
   deadline: string;
   eligibility: string;
+  location?: string;
+  difficulty?: 'Beginner' | 'Intermediate' | 'Advanced';
+  lastUpdated?: string;
+  freshnessLabel?: string;
+  status?: 'New' | 'Saved' | 'Applied' | 'Rejected';
   tags: string[];
   url?: string;
   isDemo: boolean;
@@ -130,6 +178,14 @@ export interface ApplicationDoc {
   matchScore: number;
   status: 'Saved' | 'Applied' | 'Interviewing' | 'Offer' | 'Rejected' | 'Archived';
   notes?: string;
+  tailoredResume?: string;
+  coverLetter?: string;
+  interviewFeedbackHistory?: Array<{
+    date: string;
+    question: string;
+    score: number;
+    summary: string;
+  }>;
   isDemo: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -156,8 +212,10 @@ export interface ConversationMessageDoc {
 
 export interface CareerDiscoveryResult {
   headlineSummary: string;
+  marketOverview?: string;
   strengthSignals: string[];
   growthEdges: string[];
+  grounding?: AiGroundingMeta;
   recommendations: Array<{
     role: string;
     fitScore: number;
@@ -165,17 +223,20 @@ export interface CareerDiscoveryResult {
     whyItFits: string;
     keySkillsNeeded: string[];
     avgInternshipOutlook: string;
+    dayInLifeSummary?: string;
   }>;
 }
 
 export interface SkillGapResult {
   gapSummary: string;
   roleCoveragePercent: number;
+  grounding?: AiGroundingMeta;
   missingSkills: Array<{
     name: string;
     category: string;
     priority: string;
     reason: string;
+    estimatedHours?: number;
   }>;
   recommendedCourses: Array<{
     title: string;
@@ -194,13 +255,16 @@ export interface QuizQuestion {
 
 export interface IdentityAuditResult {
   atsScore: number;
+  atsScoreExplanation?: string;
   atsFeedback: string;
   missingKeywords: string[];
   improvedBullets: string[];
   linkedinHeadline: string;
+  linkedinSummary?: string;
   linkedinTips: string[];
   githubInsights: string[];
   professionalBio: string;
+  grounding?: AiGroundingMeta;
 }
 
 export interface InterviewQuestion {

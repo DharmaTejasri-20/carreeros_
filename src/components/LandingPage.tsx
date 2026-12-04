@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
   Bot,
   Briefcase,
+  CheckCircle2,
   Compass,
   FileCheck2,
   FolderGit2,
   GraduationCap,
   Map,
+  ShieldCheck,
   Trophy,
 } from 'lucide-react';
 
@@ -17,336 +19,474 @@ interface LandingPageProps {
   onStartDemo: () => void;
 }
 
-const FEATURES = [
+interface RolePreview {
+  id: string;
+  role: string;
+  gap: string;
+  todayAction: string;
+  timeEstimate: string;
+  expectedProof: string;
+  readinessDelta: string;
+}
+
+const PREVIEW_ROLES: RolePreview[] = [
   {
-    index: '01',
-    title: 'Discover',
-    desc: 'AI career assessment, interest-skill alignment, and emerging role suitability insights.',
-    icon: Compass,
+    id: 'ai',
+    role: 'AI Engineer',
+    gap: 'RAG & Vector Databases (currently 20% vs 75% intern bar)',
+    todayAction: 'Run Career Gap Detector & scope an evaluated PDF citation copilot',
+    timeEstimate: '25 min today',
+    expectedProof: 'GitHub repo with retrieval precision >= 85% benchmark table',
+    readinessDelta: '64 -> 72 Readiness',
   },
   {
-    index: '02',
-    title: 'Roadmap',
-    desc: 'Personalized 3-month, 6-month, and 12-month roadmaps with weekly milestones and daily tasks.',
-    icon: Map,
+    id: 'swe',
+    role: 'Backend / Full-Stack Intern',
+    gap: 'Docker & Automated API Testing (Missing)',
+    todayAction: 'Containerize Express API and add Vitest integration checks',
+    timeEstimate: '30 min today',
+    expectedProof: 'Passing CI workflow + documented API health contract',
+    readinessDelta: '58 -> 67 Readiness',
   },
   {
-    index: '03',
-    title: 'Learn & Upskill',
-    desc: 'Career Gap Detector, targeted course recommendations, and AI-generated technical quizzes.',
-    icon: GraduationCap,
-  },
-  {
-    index: '04',
-    title: 'Build & Showcase',
-    desc: 'AI project blueprints, curated tech stacks, build steps, and GitHub portfolio tracking.',
-    icon: FolderGit2,
-  },
-  {
-    index: '05',
-    title: 'Opportunities',
-    desc: 'Smart Matcher for hackathons, coding competitions, workshops, and technical events.',
-    icon: Trophy,
-  },
-  {
-    index: '06',
-    title: 'Professional Identity',
-    desc: 'ATS resume audit, LinkedIn optimization, GitHub insights, and professional bio generator.',
-    icon: FileCheck2,
-  },
-  {
-    index: '07',
-    title: 'Internships & Jobs',
-    desc: 'Skill-matched roles, resume-based interview questions, AI mock interviews, and tracker.',
-    icon: Briefcase,
-  },
-  {
-    index: '08',
-    title: 'AI Career Agent',
-    desc: 'Central Google Gemini assistant grounded in your live profile, skills, projects, and progress.',
-    icon: Bot,
+    id: 'data',
+    role: 'Applied ML & Data Analyst',
+    gap: 'SQL Window Functions & Experiment Tracking',
+    todayAction: 'Complete 4-question diagnostic quiz and publish notebook summary',
+    timeEstimate: '20 min today',
+    expectedProof: 'Verified quiz score + quantified ATS resume project bullet',
+    readinessDelta: '61 -> 69 Readiness',
   },
 ];
 
-const JOURNEY_STEPS = [
+const OUTCOME_PILLARS = [
   {
     step: '01',
-    title: 'Define Your Goal & Profile',
-    detail:
-      'Complete a 2-minute onboarding profile with your degree, branch, technical skills, and target goal such as "I want to become an AI Engineer".',
+    outcome: 'Discover your direction',
+    summary: 'Replace guesswork with a grounded target role and realistic weekly timeline.',
+    modules: [
+      {
+        num: '01',
+        name: 'Discover',
+        desc: 'Career fit assessment, hiring outlook, day-in-life summary, and skill alignment.',
+        icon: Compass,
+      },
+      {
+        num: '02',
+        name: 'Roadmap',
+        desc: '3, 6, or 12-month milestone plan paced to your weekly hours with definitions of done.',
+        icon: Map,
+      },
+    ],
   },
   {
     step: '02',
-    title: 'Sync Your Career DNA & Roadmap',
-    detail:
-      'CareerOS detects missing skills against industry expectations, generates an adaptive 6-month roadmap, and prescribes daily high-leverage tasks.',
+    outcome: 'Build the right skills',
+    summary: 'Study only what closes real role gaps, reinforced by diagnostics and an ecosystem agent.',
+    modules: [
+      {
+        num: '03',
+        name: 'Learn & Upskill',
+        desc: 'Gap detector against industry bars, targeted courses, and AI skill verification quizzes.',
+        icon: GraduationCap,
+      },
+      {
+        num: '08',
+        name: 'AI Career Agent',
+        desc: 'Cross-module Gemini assistant that turns advice directly into roadmap milestones or tasks.',
+        icon: Bot,
+      },
+    ],
   },
   {
     step: '03',
-    title: 'Build Proof, Pass Mock Interviews & Launch',
-    detail:
-      'Ship AI-architected projects, optimize your resume for ATS scoring, enter matched hackathons, and rehearse with your AI Career Agent.',
+    outcome: 'Prove your ability',
+    summary: 'Recruiters trust shipped code and measurable results more than course lists.',
+    modules: [
+      {
+        num: '04',
+        name: 'Build & Showcase',
+        desc: 'Portfolio blueprints with acceptance criteria, GitHub checklists, and live demo tracking.',
+        icon: FolderGit2,
+      },
+      {
+        num: '05',
+        name: 'Opportunities',
+        desc: 'Filterable hackathons, competitions, and workshops matched to your active skill stack.',
+        icon: Trophy,
+      },
+    ],
+  },
+  {
+    step: '04',
+    outcome: 'Launch your career',
+    summary: 'Package your work for ATS screens and rehearse interviews grounded in your own projects.',
+    modules: [
+      {
+        num: '06',
+        name: 'Professional Identity',
+        desc: 'Resume audit, ATS keyword match explanation, LinkedIn summary, and Markdown export.',
+        icon: FileCheck2,
+      },
+      {
+        num: '07',
+        name: 'Internships & Jobs',
+        desc: 'Role-specific resume tailoring, cover letter drafting, mock interview scoring, and tracker.',
+        icon: Briefcase,
+      },
+    ],
+  },
+];
+
+const COMPARISON_ROWS = [
+  {
+    dimension: 'Memory & Context',
+    chatbot: 'Forgets your degree, skill confidence, and completed tasks each new thread.',
+    careeros: 'Reads one shared Career DNA profile synced across every module in Firestore.',
+  },
+  {
+    dimension: 'Next Action Clarity',
+    chatbot: 'Returns generic 10-bullet lists without time bounds or completion criteria.',
+    careeros: 'Prescribes 1 highest-impact action for today with time, reason, and proof expected.',
+  },
+  {
+    dimension: 'Proof of Skill',
+    chatbot: 'Stops at text advice—no tracking of projects, GitHub checklists, or quizzes.',
+    careeros: 'Tracks shipped repositories, acceptance criteria, ATS scores, and mock interview feedback.',
   },
 ];
 
 export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
+  const [selectedPreviewId, setSelectedPreviewId] = useState('ai');
+  const activePreview =
+    PREVIEW_ROLES.find((r) => r.id === selectedPreviewId) || PREVIEW_ROLES[0];
+
   return (
     <div className="min-h-screen bg-[#080D1A] text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-sm focus:font-medium"
+      >
+        Skip to main content
+      </a>
+
       {/* Top Bar Contract: 3 clean zones */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#080D1A]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#080D1A]/90 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
           >
             CareerOS
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
-            <a href="#features" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              Features
+          <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+            <a href="#outcomes" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+              Outcomes &amp; Modules
             </a>
-            <a href="#how-it-works" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              How It Works
+            <a href="#why-careeros" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+              Why CareerOS
             </a>
-            <a href="#career-dna" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              Career DNA
-            </a>
-            <a href="#ai-agent" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              AI Agent
+            <a href="#trust" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+              Trust &amp; Transparency
             </a>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onStartDemo}
+              className="hidden sm:inline-flex px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+            >
+              Try Interactive Demo
+            </button>
             <button
               type="button"
               onClick={onGetStarted}
               className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-medium text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Get Started
+              Build My Career Plan
             </button>
           </div>
         </div>
       </header>
 
-      <main id="top">
+      <main id="main-content">
         {/* Hero Section */}
-        <section className="max-w-7xl mx-auto px-6 pt-14 pb-20 lg:pt-20 lg:pb-24">
+        <section id="top" className="max-w-7xl mx-auto px-6 pt-14 pb-16 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
               <p className="text-sm font-medium text-blue-400 tracking-wide">
-                Personal AI Career Operating System
+                Personal AI Career Execution System for College Students
               </p>
               <h1
                 className="font-display font-bold tracking-tight text-white leading-[1.08]"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.75rem)', textWrap: 'balance' }}
+                style={{ fontSize: 'clamp(2.2rem, 3.8vw, 3.5rem)', textWrap: 'balance' }}
               >
-                Your Future Doesn&apos;t Need Guesswork.
+                Turn your target career into a personalized weekly plan, visible proof of skill, and job-ready confidence.
               </h1>
               <p className="text-base md:text-lg text-slate-300 leading-relaxed max-w-xl">
-                One intelligent AI-powered ecosystem to discover, learn, build, showcase, and launch your career.
+                Connect your degree, current skills, missing gaps, portfolio builds, ATS resume audit, and mock interview practice in one shared workspace—so every study hour moves you closer to an internship or offer.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <button
                   type="button"
                   onClick={onGetStarted}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  Get Started
-                  <ArrowRight className="w-4 h-4" />
+                  Build My Career Plan
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <a
-                  href="#features"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-700 hover:border-slate-500 bg-slate-900/60 text-sm font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
-                >
-                  Explore Features
-                </a>
                 <button
                   type="button"
                   onClick={onStartDemo}
-                  className="text-sm font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-slate-700 hover:border-blue-500/60 bg-slate-900/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
                 >
-                  Try AI Engineer Demo
+                  Try Interactive Demo
                 </button>
               </div>
+
+              <p className="text-xs text-slate-400">
+                Takes under 3 minutes to set up · Sample demo workspace available with zero sign-in required.
+              </p>
             </div>
 
-            {/* Animated Career DNA Hero Graphic */}
+            {/* Interactive Visual Outcome Preview */}
             <motion.div
-              id="career-dna"
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0B1222] flex flex-col justify-between min-h-[340px]"
+              transition={{ duration: 0.4 }}
+              className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0B1222] p-6 flex flex-col justify-between gap-5"
             >
               <img
                 src="/src/assets/images/hero_career_dna_1796311355591.jpg"
-                alt="CareerOS Career DNA interconnected neural network visualization"
+                alt="CareerOS Career DNA interconnected visualization background"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover absolute inset-0 opacity-85"
+                className="w-full h-full object-cover absolute inset-0 opacity-25 pointer-events-none"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#080D1A] via-[#080D1A]/45 to-transparent" />
-
-              {/* Animated SVG helix pulse overlay */}
-              <div className="relative z-10 p-6 flex flex-col justify-end h-full">
-                <div className="glass-surface rounded-xl p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-4 text-xs text-slate-300">
-                    <span className="font-medium text-blue-300">Career DNA Graph</span>
-                    <span className="font-mono tabular-nums text-slate-400">8 Connected Modules</span>
-                  </div>
-                  <p className="text-sm text-slate-100 font-medium">
-                    Target: AI Engineer · Python, PyTorch, RAG Systems · 6-Month Adaptive Plan
-                  </p>
-                  <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-800/80 text-xs">
-                    <div>
-                      <span className="text-slate-400 block">Readiness</span>
-                      <span className="font-mono tabular-nums text-white font-semibold">Dynamic 0–100</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block">Gap Detector</span>
-                      <span className="text-white font-semibold">Live Role Sync</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block">Today&apos;s Actions</span>
-                      <span className="text-white font-semibold">3 Daily Focus</span>
-                    </div>
+              <div className="relative z-10 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-blue-300">
+                    Interactive Outcome Preview · Sample Demo Data
+                  </span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Preview target role">
+                    {PREVIEW_ROLES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedPreviewId(item.id)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                          selectedPreviewId === item.id
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {item.role}
+                      </button>
+                    ))}
                   </div>
                 </div>
+
+                <div className="glass-surface rounded-xl p-5 space-y-4">
+                  <div>
+                    <span className="text-xs text-slate-400 block">1. Target Goal</span>
+                    <p className="font-display text-lg font-semibold text-white mt-0.5">
+                      {activePreview.role}
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-800/80">
+                    <span className="text-xs text-amber-300 block">2. Detected Skill Gap</span>
+                    <p className="text-sm text-slate-200 mt-0.5">{activePreview.gap}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-800/80">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-blue-300">3. Today&apos;s Recommended Action</span>
+                      <span className="font-mono tabular-nums text-slate-400">
+                        {activePreview.timeEstimate}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-white mt-0.5">{activePreview.todayAction}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs text-emerald-300 block">4. Proof Created</span>
+                      <p className="text-xs text-slate-200 mt-0.5">{activePreview.expectedProof}</p>
+                    </div>
+                    <span className="font-mono tabular-nums text-xs font-semibold text-blue-300 shrink-0">
+                      {activePreview.readinessDelta}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800/80">
+                <span>All 8 modules sync from your single student profile</span>
+                <button
+                  type="button"
+                  onClick={onStartDemo}
+                  className="text-blue-300 hover:text-blue-200 font-medium inline-flex items-center gap-1"
+                >
+                  Explore live demo
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
               </div>
             </motion.div>
           </div>
         </section>
 
-        {/* Eight Feature Highlights */}
-        <section id="features" className="border-t border-slate-800/80 py-20 bg-[#0A1020]">
-          <div className="max-w-7xl mx-auto px-6 space-y-12">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-medium text-blue-400">Unified Career Architecture</p>
-              <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
-                Eight intelligent modules built around one shared student profile.
+        {/* How CareerOS Differs from a Generic Chatbot */}
+        <section id="why-careeros" className="border-t border-slate-800/80 py-16 bg-[#0A1020]">
+          <div className="max-w-7xl mx-auto px-6 space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-sm font-medium text-blue-400">Why CareerOS</p>
+              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
+                A structured career operating system—not another generic AI chat box.
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-              {FEATURES.map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <div
-                    key={feat.index}
-                    className="glass-surface rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-blue-500/40 transition-colors"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span className="font-mono tabular-nums text-blue-400 font-medium">
-                          {feat.index}.
-                        </span>
-                        <Icon className="w-4 h-4 text-slate-400" />
-                      </div>
-                      <h3 className="font-display text-lg font-semibold text-white">
-                        {feat.title}
-                      </h3>
-                      <p className="text-sm text-slate-300 leading-relaxed">{feat.desc}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* How It Works */}
-        <section id="how-it-works" className="border-t border-slate-800/80 py-20">
-          <div className="max-w-7xl mx-auto px-6 space-y-12">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-medium text-violet-400">How CareerOS Works</p>
-              <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
-                From career confusion to interview-ready execution in three stages.
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {JOURNEY_STEPS.map((item) => (
+            <div className="glass-surface rounded-2xl overflow-hidden">
+              <div className="grid grid-cols-1 md:grid-cols-12 border-b border-slate-800 bg-slate-900/60 px-5 py-3 text-xs font-semibold text-slate-300">
+                <div className="md:col-span-3">Dimension</div>
+                <div className="md:col-span-4 text-slate-400">Generic AI Chatbot</div>
+                <div className="md:col-span-5 text-blue-300">CareerOS Execution System</div>
+              </div>
+              {COMPARISON_ROWS.map((row) => (
                 <div
-                  key={item.step}
-                  className="p-6 rounded-xl bg-slate-900/50 border border-slate-800 space-y-3"
+                  key={row.dimension}
+                  className="grid grid-cols-1 md:grid-cols-12 gap-3 px-5 py-4 border-b last:border-b-0 border-slate-800/70 text-sm"
                 >
-                  <span className="font-mono text-sm font-semibold text-blue-400 tabular-nums">
-                    Step {item.step}
-                  </span>
-                  <h3 className="font-display text-xl font-semibold text-white">{item.title}</h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">{item.detail}</p>
+                  <div className="md:col-span-3 font-medium text-white">{row.dimension}</div>
+                  <div className="md:col-span-4 text-slate-400">{row.chatbot}</div>
+                  <div className="md:col-span-5 text-slate-100 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{row.careeros}</span>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* AI Career Agent Preview */}
-        <section id="ai-agent" className="border-t border-slate-800/80 py-20 bg-[#0A1020]">
-          <div className="max-w-7xl mx-auto px-6">
-            <div className="glass-elevated rounded-2xl p-8 md:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-4 flex justify-center">
-                <div className="w-52 h-52 rounded-2xl overflow-hidden border border-blue-500/30 bg-[#080D1A]">
-                  <img
-                    src="/src/assets/images/ai_career_agent_core_1796311355626.jpg"
-                    alt="CareerOS AI Career Agent geometric core"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              </div>
+        {/* 8 Modules Grouped into 4 Clear Outcomes */}
+        <section id="outcomes" className="border-t border-slate-800/80 py-16">
+          <div className="max-w-7xl mx-auto px-6 space-y-10">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-sm font-medium text-violet-400">Eight Integrated Modules</p>
+              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
+                Four execution stages built around your shared Career DNA.
+              </h2>
+            </div>
 
-              <div className="lg:col-span-8 space-y-5">
-                <p className="text-sm font-medium text-blue-400">Module 08 · Powered by Google Gemini</p>
-                <h2 className="font-display text-2xl md:text-3xl font-bold text-white" style={{ textWrap: 'balance' }}>
-                  Meet your central AI Career Agent.
-                </h2>
-                <p className="text-sm md:text-base text-slate-300 leading-relaxed max-w-2xl">
-                  Unlike generic chat boxes, the CareerOS Agent reads your live Firestore profile, missing skill gaps, completed roadmap milestones, GitHub portfolio, and internship pipeline—recommending the exact next best action across all eight modules.
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {OUTCOME_PILLARS.map((pillar) => (
+                <div key={pillar.step} className="glass-surface rounded-2xl p-6 space-y-5">
+                  <div className="space-y-1">
+                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                      Outcome {pillar.step}
+                    </span>
+                    <h3 className="font-display text-xl font-bold text-white">{pillar.outcome}</h3>
+                    <p className="text-sm text-slate-300">{pillar.summary}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {pillar.modules.map((mod) => {
+                      const Icon = mod.icon;
+                      return (
+                        <div
+                          key={mod.num}
+                          className="rounded-xl bg-slate-950/60 border border-slate-800/90 p-4 space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-mono text-blue-400 font-medium tabular-nums">
+                              {mod.num} · {mod.name}
+                            </span>
+                            <Icon className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                          </div>
+                          <p className="text-xs text-slate-300 leading-relaxed">{mod.desc}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Trust & Transparency */}
+        <section id="trust" className="border-t border-slate-800/80 py-16 bg-[#0A1020]">
+          <div className="max-w-7xl mx-auto px-6 space-y-8">
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-400">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>Trust &amp; Transparency</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="glass-surface rounded-xl p-5 space-y-2">
+                <h3 className="font-display text-sm font-semibold text-white">Open Readiness Formula</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Readiness (0–100) sums verified Skills (30 pts), Roadmap completion (25 pts), Shipped Projects (25 pts), and Identity completeness (20 pts).
                 </p>
+              </div>
+              <div className="glass-surface rounded-xl p-5 space-y-2">
+                <h3 className="font-display text-sm font-semibold text-white">Transparent AI Grounding</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Every AI output lists which profile signals were used, why an action was chosen, and reminds you to review AI suggestions before applying.
+                </p>
+              </div>
+              <div className="glass-surface rounded-xl p-5 space-y-2">
+                <h3 className="font-display text-sm font-semibold text-white">Clearly Labeled Demo Data</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Sample internships, hackathons, and starter metrics in Demo Mode are explicitly marked as Demo Data—never disguised as live job feeds.
+                </p>
+              </div>
+              <div className="glass-surface rounded-xl p-5 space-y-2">
+                <h3 className="font-display text-sm font-semibold text-white">Your Data, Your Account</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Authenticated accounts store records strictly per user UID in Cloud Firestore. You can export your resume/profile summary anytime.
+                </p>
+              </div>
+            </div>
 
-                <div className="rounded-xl bg-[#080D1A] border border-slate-800 p-4 space-y-2 text-sm">
-                  <p className="text-slate-400 text-xs">Sample Agent Prompt</p>
-                  <p className="text-slate-100 font-medium">
-                    &ldquo;I want to become an AI Engineer. Based on my Python and React skills, what skill gap should I close this week and which project should I build?&rdquo;
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 pt-1">
-                  <button
-                    type="button"
-                    onClick={onGetStarted}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white transition-colors whitespace-nowrap"
-                  >
-                    Launch Your Workspace
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onStartDemo}
-                    className="px-4 py-2.5 rounded-lg border border-slate-700 hover:border-slate-500 text-sm font-medium text-slate-200 transition-colors whitespace-nowrap"
-                  >
-                    Open Interactive Demo
-                  </button>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
+              <p className="text-sm text-slate-300">
+                Ready to see your personalized First 7 Days plan?
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onGetStarted}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white transition-colors"
+                >
+                  Build My Career Plan
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartDemo}
+                  className="px-4 py-2.5 rounded-lg border border-slate-700 hover:border-slate-500 text-sm font-medium text-slate-200 transition-colors"
+                >
+                  Try Interactive Demo
+                </button>
               </div>
             </div>
           </div>
         </section>
       </main>
 
-      {/* Quiet Footer */}
       <footer className="border-t border-slate-800/80 py-10">
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
           <div className="flex items-center gap-3">
             <span className="font-display font-bold text-white">CareerOS</span>
             <span aria-hidden="true">·</span>
-            <span>Your Career. Your Roadmap. Your AI.</span>
+            <span>Personalized career plans, visible skill proof, job-ready execution.</span>
           </div>
           <div className="flex items-center gap-6">
-            <a href="#features" className="hover:text-white transition-colors">Features</a>
-            <a href="#how-it-works" className="hover:text-white transition-colors">Workflow</a>
+            <a href="#outcomes" className="hover:text-white transition-colors">Modules</a>
+            <a href="#trust" className="hover:text-white transition-colors">Transparency</a>
             <button type="button" onClick={onGetStarted} className="hover:text-white transition-colors">
               Sign In
             </button>
