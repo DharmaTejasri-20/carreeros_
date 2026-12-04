@@ -67,6 +67,9 @@ export function JobsModule() {
   // Mock Interview State
   const [targetRole, setTargetRole] = useState(profile?.careerGoal || 'AI Engineer Intern');
   const [targetCompany, setTargetCompany] = useState('Tech Engineering Team');
+  const [interviewCategory, setInterviewCategory] = useState<
+    'Mix' | 'Technical' | 'HR' | 'Role-Specific' | 'Coding'
+  >('Mix');
   const [linkedAppId, setLinkedAppId] = useState<string>('');
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
@@ -83,6 +86,14 @@ export function JobsModule() {
   const [interviewError, setInterviewError] = useState<unknown>(null);
 
   if (!profile) return null;
+
+  const allFeedbackLogs = applications.flatMap((a) => a.interviewFeedbackHistory || []);
+  const totalMockSessions = allFeedbackLogs.length;
+  const avgMockScore =
+    totalMockSessions > 0
+      ? Math.round(allFeedbackLogs.reduce((sum, item) => sum + item.score, 0) / totalMockSessions)
+      : 0;
+  const interviewPrepPercent = Math.min(100, totalMockSessions * 20);
 
   const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
 
@@ -151,7 +162,10 @@ export function JobsModule() {
     setEvalResult(null);
     setAnswerText('');
     try {
-      const res = await generateInterviewQuestions(profile, targetRole, targetCompany, { isDemoMode });
+      const res = await generateInterviewQuestions(profile, targetRole, targetCompany, {
+        isDemoMode,
+        focusCategory: interviewCategory,
+      });
       setInterviewDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setQuestions(res.questions || []);
       setActiveQIndex(0);
@@ -539,12 +553,12 @@ export function JobsModule() {
       <div className="glass-surface rounded-xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-blue-400">
+            <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
               <MessageSquareCode className="w-4 h-4" aria-hidden="true" />
               <span className="text-xs font-semibold">AI Mock Interview Studio</span>
             </div>
-            <h2 className="font-display text-lg font-semibold text-white mt-1">
-              Resume-Grounded Technical &amp; Behavioral Practice
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-1">
+              Resume-Grounded Technical, HR &amp; Coding Practice
             </h2>
           </div>
 
@@ -555,7 +569,7 @@ export function JobsModule() {
               onChange={(e) => setTargetRole(e.target.value)}
               placeholder="Target Role"
               aria-label="Target Role"
-              className="px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-xs text-white"
+              className="px-3 py-2 cos-input text-xs"
             />
             <input
               type="text"
@@ -563,7 +577,7 @@ export function JobsModule() {
               onChange={(e) => setTargetCompany(e.target.value)}
               placeholder="Company"
               aria-label="Company"
-              className="px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-xs text-white"
+              className="px-3 py-2 cos-input text-xs"
             />
             <button
               type="button"
@@ -574,6 +588,52 @@ export function JobsModule() {
               {questionsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
               Generate Questions
             </button>
+          </div>
+        </div>
+
+        {/* Interview Prep Progress & Category Selector */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center cos-inset rounded-xl p-4">
+          <div className="lg:col-span-6 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Interview Prep Progress
+              </span>
+              <span className="font-mono text-blue-600 dark:text-blue-300 tabular-nums">
+                {totalMockSessions} mock session{totalMockSessions === 1 ? '' : 's'}
+                {totalMockSessions > 0 ? ` · Avg ${avgMockScore}/100` : ''} · {interviewPrepPercent}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Interview preparation progress"
+              aria-valuenow={interviewPrepPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-500 transition-all duration-300"
+                style={{ width: `${Math.max(4, interviewPrepPercent)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 flex flex-wrap items-center lg:justify-end gap-1.5" role="group" aria-label="Interview question category">
+            {(['Mix', 'Technical', 'HR', 'Role-Specific', 'Coding'] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={interviewCategory === cat}
+                onClick={() => setInterviewCategory(cat)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                  interviewCategory === cat
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white dark:bg-slate-900/80 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
           </div>
         </div>
 

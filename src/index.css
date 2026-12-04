@@ -7,7 +7,30 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-    /* CareerOS Design Tokens */
+    /* CareerOS Light Mode Design Tokens */
+    --cos-bg-canvas: #f8fafc;
+    --cos-bg-rail: #ffffff;
+    --cos-bg-surface: rgba(255, 255, 255, 0.92);
+    --cos-bg-elevated: #ffffff;
+    --cos-bg-inset: #f1f5f9;
+
+    --cos-border-subtle: rgba(15, 23, 42, 0.12);
+    --cos-border-accent: rgba(37, 99, 235, 0.32);
+
+    --cos-text-primary: #0f172a;
+    --cos-text-secondary: #334155;
+    --cos-text-muted: #64748b;
+
+    --cos-accent: #2563eb;
+    --cos-accent-hover: #3b82f6;
+    --cos-violet: #7c3aed;
+    --cos-success: #059669;
+    --cos-warning: #d97706;
+    --cos-danger: #e11d48;
+  }
+
+  .dark {
+    /* CareerOS Dark Mode Design Tokens */
     --cos-bg-canvas: #080d1a;
     --cos-bg-rail: #0a1020;
     --cos-bg-surface: rgba(15, 23, 42, 0.72);
@@ -73,11 +96,17 @@
 }
 
 .cos-input {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  color: #0f172a;
+  border-radius: 0.5rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dark .cos-input {
   background: rgba(2, 6, 23, 0.82);
   border: 1px solid rgba(71, 85, 105, 0.85);
   color: #ffffff;
-  border-radius: 0.5rem;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .cos-input:focus {
@@ -103,15 +132,26 @@
 }
 
 .cos-btn-secondary {
-  background-color: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(71, 85, 105, 0.9);
-  color: #e2e8f0;
+  background-color: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #1e293b;
   font-weight: 500;
   border-radius: 0.5rem;
   transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
 }
 
 .cos-btn-secondary:hover:not(:disabled) {
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #0f172a;
+}
+
+.dark .cos-btn-secondary {
+  background-color: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(71, 85, 105, 0.9);
+  color: #e2e8f0;
+}
+
+.dark .cos-btn-secondary:hover:not(:disabled) {
   border-color: rgba(96, 165, 250, 0.65);
   color: #ffffff;
 }
@@ -134,11 +174,15 @@
 }
 
 ::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.65);
+}
+
+.dark ::-webkit-scrollbar-track {
   background: rgba(8, 13, 26, 0.6);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.4);
   border-radius: 9999px;
 }
 

@@ -65,6 +65,8 @@ function CareerOSRouter() {
     showLanding,
     setShowLanding,
     enterDemoMode,
+    theme,
+    toggleTheme,
   } = useCareer();
 
   const hasSessionHint = (() => {
@@ -106,6 +108,8 @@ function CareerOSRouter() {
       <LandingPage
         onGetStarted={() => setShowLanding(false)}
         onStartDemo={() => enterDemoMode()}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }

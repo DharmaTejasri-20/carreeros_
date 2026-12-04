@@ -4,9 +4,10 @@ import { useCareer } from '../context/CareerContext';
 import { generateAiRoadmap } from '../lib/api';
 import { AiGroundingCard } from '../components/AiGroundingCard';
 import { AiSetupNotice, ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
-import type { AiGroundingMeta, RoadmapTimeframe } from '../types/career';
+import type { AiGroundingMeta, ExperienceLevel, RoadmapTimeframe } from '../types/career';
 
 const TIMEFRAMES: RoadmapTimeframe[] = ['3-Month', '6-Month', '12-Month'];
+const ROADMAP_LEVELS: ExperienceLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
 
 export function RoadmapModule() {
   const {
@@ -28,6 +29,9 @@ export function RoadmapModule() {
   const [selectedTimeframe, setSelectedTimeframe] = useState<RoadmapTimeframe>(
     activeRoadmap?.timeframe || '6-Month'
   );
+  const [selectedLevel, setSelectedLevel] = useState<ExperienceLevel>(
+    profile?.experienceLevel || 'Intermediate'
+  );
   const [generating, setGenerating] = useState(false);
   const [isDemoAi, setIsDemoAi] = useState(false);
   const [adaptiveNotes, setAdaptiveNotes] = useState<string[]>([]);
@@ -42,6 +46,10 @@ export function RoadmapModule() {
   if (!profile) return null;
 
   const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+  const goalMismatch = Boolean(
+    activeRoadmap &&
+      activeRoadmap.careerGoal.trim().toLowerCase() !== profile.careerGoal.trim().toLowerCase()
+  );
 
   const handleGenerate = async (tf: RoadmapTimeframe) => {
     if (aiUnavailable) return;
@@ -51,7 +59,10 @@ export function RoadmapModule() {
     try {
       const completedTitles =
         activeRoadmap?.milestones.filter((m) => m.completed).map((m) => m.title) || [];
-      const data = await generateAiRoadmap(profile, tf, completedTitles, { isDemoMode });
+      const data = await generateAiRoadmap(profile, tf, completedTitles, {
+        isDemoMode,
+        level: selectedLevel,
+      });
       setIsDemoAi(Boolean(data.isDemoResult || isDemoMode));
       await saveRoadmap(
         {
@@ -103,24 +114,42 @@ export function RoadmapModule() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-blue-400">02. Roadmap</p>
-          <h1 className="font-display text-2xl font-bold text-white mt-1">
+          <p className="text-xs font-mono text-blue-600 dark:text-blue-400">02. Roadmap</p>
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white mt-1">
             Adaptive Career Execution Roadmap
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Weekly milestones paced to{' '}
-            <span className="text-slate-200">{profile.weeklyLearningHours ?? 10} hrs/week</span>
+            <span className="text-slate-900 dark:text-slate-200 font-medium">{profile.weeklyLearningHours ?? 10} hrs/week</span>
             {profile.learningStyle ? (
               <>
-                {' '}· <span className="text-slate-200">{profile.learningStyle}</span>
+                {' '}· <span className="text-slate-900 dark:text-slate-200 font-medium">{profile.learningStyle}</span>
               </>
             ) : null}{' '}
-            toward <span className="text-slate-200">{profile.careerGoal}</span>.
+            toward <span className="text-slate-900 dark:text-slate-200 font-medium">{profile.careerGoal}</span>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800" role="group" aria-label="Roadmap timeframe">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800" role="group" aria-label="Roadmap difficulty level">
+            {ROADMAP_LEVELS.map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                aria-pressed={selectedLevel === lvl}
+                onClick={() => setSelectedLevel(lvl)}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  selectedLevel === lvl
+                    ? 'bg-violet-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800" role="group" aria-label="Roadmap timeframe">
             {TIMEFRAMES.map((tf) => (
               <button
                 key={tf}
@@ -129,7 +158,7 @@ export function RoadmapModule() {
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                   selectedTimeframe === tf
                     ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {tf}
@@ -152,6 +181,26 @@ export function RoadmapModule() {
           </button>
         </div>
       </div>
+
+      {goalMismatch && activeRoadmap && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <span>
+            Your target career goal changed from <strong>{activeRoadmap.careerGoal}</strong> to{' '}
+            <strong>{profile.careerGoal}</strong>. Re-align your roadmap milestones cleanly while keeping progress context.
+          </span>
+          <button
+            type="button"
+            disabled={generating || aiUnavailable}
+            onClick={() => handleGenerate(selectedTimeframe)}
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold whitespace-nowrap disabled:opacity-50"
+          >
+            Re-align to {profile.careerGoal}
+          </button>
+        </div>
+      )}
 
       <AiSetupNotice
         aiConfigured={apiHealth.aiConfigured}
@@ -265,9 +314,22 @@ export function RoadmapModule() {
                       </p>
                     )}
                     {m.expectedOutcome && (
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         <strong>Outcome:</strong> {m.expectedOutcome}
                       </p>
+                    )}
+                    {m.resources && m.resources.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {m.resources.map((res, rIdx) => (
+                          <span
+                            key={rIdx}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950/70 text-[11px] text-slate-700 dark:text-slate-300"
+                          >
+                            <span className="font-mono text-blue-600 dark:text-blue-400">{res.type}:</span>
+                            <span>{res.title}</span>
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </button>

@@ -4,6 +4,7 @@ import type {
   CareerDiagnosisReport,
   CareerMilestoneStatus,
   CareerNotification,
+  CareerRankMeta,
   ChecklistItem,
   ConversationMessageDoc,
   CourseDoc,
@@ -17,6 +18,7 @@ import type {
   RoadmapDoc,
   SkillDoc,
   StudentProfile,
+  WeeklyChallenge,
   WeeklyReflectionEntry,
 } from '../types/career';
 
@@ -384,6 +386,205 @@ export function computeCareerMilestones(params: {
       achieved: interviewReady,
       criteria: 'Average >= 75/100 across 2+ scored mock interview responses.',
       targetModule: 'jobs',
+    },
+  ];
+}
+
+export function computeCareerRankMeta(params: {
+  profile: StudentProfile | null;
+  skills: SkillDoc[];
+  roadmaps: RoadmapDoc[];
+  projects: ProjectDoc[];
+  applications: ApplicationDoc[];
+}): CareerRankMeta {
+  const { profile, skills, roadmaps, projects, applications } = params;
+  const dims = computeReadinessDimensionsV2({ profile, skills, roadmaps, projects, applications });
+  const overallScore = dims.find((d) => d.key === 'overall')?.score ?? 0;
+  const technicalSkills = dims.find((d) => d.key === 'skill')?.score ?? 0;
+  const projectExperience = dims.find((d) => d.key === 'proofOfWork')?.score ?? 0;
+  const resumeBase = dims.find((d) => d.key === 'resume')?.score ?? 0;
+  const certBoost = Math.min(10, (profile?.certifications?.length ?? 0) * 5);
+  const resume = Math.min(100, Math.round(resumeBase * 0.9 + certBoost));
+  const interviewPrep = dims.find((d) => d.key === 'interview')?.score ?? 0;
+
+  const interviewLogs = applications.flatMap((a) => a.interviewFeedbackHistory || []);
+  const codingOrTechLogs = interviewLogs.filter(
+    (l) => !l.question.toLowerCase().includes('tell me about yourself')
+  );
+  const completedDaily = roadmaps[0]?.dailyTasks?.filter((t) => t.completed).length ?? 0;
+  const dsaOrSystemsScore =
+    skills
+      .filter((s) =>
+        /python|sql|algorithm|system|pytorch|rag|typescript|architecture/i.test(s.name)
+      )
+      .reduce((acc, s) => acc + s.proficiency, 0) /
+    Math.max(
+      1,
+      skills.filter((s) =>
+        /python|sql|algorithm|system|pytorch|rag|typescript|architecture/i.test(s.name)
+      ).length
+    );
+  const problemSolving = Math.min(
+    100,
+    Math.round(dsaOrSystemsScore * 0.6 + Math.min(20, completedDaily * 6) + Math.min(20, codingOrTechLogs.length * 10))
+  );
+
+  const softSkillsCount = profile?.nonTechnicalSkills?.length ?? 0;
+  const reflectionsCount = profile?.weeklyReflections?.length ?? 0;
+  const hasBioAndLinks = Boolean(profile?.portfolioBio?.trim() && profile?.linkedinUrl?.trim());
+  const communication = Math.min(
+    100,
+    25 +
+      Math.min(25, softSkillsCount * 8) +
+      (hasBioAndLinks ? 20 : 8) +
+      Math.min(15, reflectionsCount * 7) +
+      Math.min(15, interviewLogs.length * 7)
+  );
+
+  const rankLevel: CareerRankMeta['rankLevel'] =
+    overallScore >= 83
+      ? 'Placement-Ready'
+      : overallScore >= 65
+        ? 'Interview Contender'
+        : overallScore >= 45
+          ? 'Skill Accelerator'
+          : 'Foundation Builder';
+
+  const entries: Array<{ label: string; score: number; action: string }> = [
+    {
+      label: 'Technical Skills',
+      score: technicalSkills,
+      action: 'Close missing required role skills in Skill Gap & Learn.',
+    },
+    {
+      label: 'Problem-Solving',
+      score: problemSolving,
+      action: 'Solve diagnostic skill quizzes and technical/coding mock questions.',
+    },
+    {
+      label: 'Project Experience',
+      score: projectExperience,
+      action: 'Add tests, metrics, and a live URL to lift Project Proof Strength.',
+    },
+    {
+      label: 'Communication',
+      score: communication,
+      action: 'Add soft skills in Profile and log weekly progress reflections.',
+    },
+    {
+      label: 'Resume Compatibility',
+      score: resume,
+      action: 'Upload or paste your resume in Identity Hub and resolve missing sections.',
+    },
+    {
+      label: 'Interview Prep',
+      score: interviewPrep,
+      action: 'Complete scored Technical, HR, and Coding mock interviews.',
+    },
+  ];
+
+  const sortedDesc = [...entries].sort((a, b) => b.score - a.score);
+  const sortedAsc = [...entries].sort((a, b) => a.score - b.score);
+
+  const strengths = sortedDesc
+    .slice(0, 2)
+    .map((e) => `${e.label} (${e.score}/100)`);
+  const weaknesses = sortedAsc
+    .slice(0, 2)
+    .map((e) => `${e.label} (${e.score}/100)`);
+  const improvements = sortedAsc.slice(0, 3).map((e) => e.action);
+
+  const rankSummary =
+    rankLevel === 'Placement-Ready'
+      ? 'Strong balance across verified role skills, shipped project proof, resume alignment, and interview drills.'
+      : rankLevel === 'Interview Contender'
+        ? 'Core skills and projects are taking shape; raise mock interview practice and final proof signals to cross 83+.'
+        : rankLevel === 'Skill Accelerator'
+          ? 'Solid momentum on core skills. Focus on closing Missing role gaps, shipping measurable project proof, and logging mock interviews.'
+          : 'Early baseline established. Complete profile details, track target role gaps, and start your first anchored project.';
+
+  return {
+    overallScore,
+    targetScore: 85,
+    rankLevel,
+    rankSummary,
+    disclaimer:
+      'Estimated internal CareerOS readiness indicator based on your tracked profile, project proof, and practice logs — not an official industry ranking or comparison against other students.',
+    subScores: {
+      technicalSkills,
+      problemSolving,
+      projectExperience,
+      communication,
+      resume,
+      interviewPrep,
+    },
+    strengths,
+    weaknesses,
+    improvements,
+  };
+}
+
+export function computeWeeklyChallenges(params: {
+  profile: StudentProfile | null;
+  skills: SkillDoc[];
+  projects: ProjectDoc[];
+  applications: ApplicationDoc[];
+  roadmaps: RoadmapDoc[];
+}): WeeklyChallenge[] {
+  const { profile, skills, projects, applications, roadmaps } = params;
+  const acquiredCount = skills.filter((s) => s.status === 'Acquired').length;
+  const highProofProjects = projects.filter(
+    (p) => (p.proofStrengthScore ?? computeProjectProofStrength(p)) >= 60
+  ).length;
+  const completedTasks =
+    (roadmaps[0]?.dailyTasks.filter((t) => t.completed).length ?? 0) +
+    (profile?.first7DaysPlan?.filter((d) => d.completed).length ?? 0);
+  const interviewCount = applications.flatMap((a) => a.interviewFeedbackHistory || []).length;
+
+  return [
+    {
+      id: 'challenge-skills',
+      title: 'Skill Mastery Sprint',
+      description: 'Reach Acquired status on 5 target role skills in Career DNA.',
+      current: Math.min(5, acquiredCount),
+      target: 5,
+      unit: 'skills',
+      xpReward: 120,
+      targetModule: 'learn',
+      completed: acquiredCount >= 5,
+    },
+    {
+      id: 'challenge-proof',
+      title: 'Verified Builder Challenge',
+      description: 'Reach >= 60/100 Proof Strength on at least 1 portfolio project.',
+      current: Math.min(1, highProofProjects),
+      target: 1,
+      unit: 'project',
+      xpReward: 150,
+      targetModule: 'build',
+      completed: highProofProjects >= 1,
+    },
+    {
+      id: 'challenge-actions',
+      title: 'Execution Consistency Week',
+      description: 'Complete 3 focus actions from Today’s Plan or First 7 Days.',
+      current: Math.min(3, completedTasks),
+      target: 3,
+      unit: 'actions',
+      xpReward: 100,
+      targetModule: 'roadmap',
+      completed: completedTasks >= 3,
+    },
+    {
+      id: 'challenge-interview',
+      title: 'Interview Readiness Drill',
+      description: 'Complete 2 scored AI mock interview answers.',
+      current: Math.min(2, interviewCount),
+      target: 2,
+      unit: 'mocks',
+      xpReward: 130,
+      targetModule: 'jobs',
+      completed: interviewCount >= 2,
     },
   ];
 }
@@ -936,6 +1137,10 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
         deliverable: 'Complete diagnostic quiz and close top 2 skill gaps',
         definitionOfDone: 'Score >= 75% on 1 skill quiz and log 2 gap skills as In Progress.',
         expectedOutcome: 'Clear baseline mastery across core language and tooling fundamentals.',
+        resources: [
+          { title: 'Interactive Skill Diagnostic Quiz', type: 'Practice' },
+          { title: 'Official Python & TypeScript Reference Docs', type: 'Docs' },
+        ],
         completed: true,
       },
       {
@@ -946,6 +1151,10 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
         deliverable: 'Ship an end-to-end evaluated prototype with telemetry',
         definitionOfDone: 'Working API + test suite + README benchmark table pushed to GitHub.',
         expectedOutcome: 'Demonstrable systems engineering proof for technical interviews.',
+        resources: [
+          { title: isAiFocused ? 'Building & Evaluating RAG Systems' : 'REST API Contracts & Schema Validation', type: 'Course' },
+          { title: 'Structured Regression Benchmark Guide', type: 'Practice' },
+        ],
         completed: false,
       },
       {
@@ -956,6 +1165,10 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
         deliverable: 'Publish GitHub repository with live demo and architecture doc',
         definitionOfDone: 'Live URL accessible, proof checklist verified, status set to Showcased.',
         expectedOutcome: 'Recruiter-ready anchor project featured at top of resume.',
+        resources: [
+          { title: 'Build & Showcase Proof Checklist', type: 'Practice' },
+          { title: 'Production Architecture README Template', type: 'Docs' },
+        ],
         completed: false,
       },
       {
@@ -966,6 +1179,10 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
         deliverable: 'Achieve >= 85 ATS score and pass 4 AI mock interviews',
         definitionOfDone: 'ATS audit >= 85 and 4 mock answers scored >= 75/100.',
         expectedOutcome: 'Consistent interview storytelling grounded in real metrics.',
+        resources: [
+          { title: 'Smart Resume Analyzer & Diff Studio', type: 'Practice' },
+          { title: 'Technical & Coding Mock Interview Simulator', type: 'Practice' },
+        ],
         completed: false,
       },
       {
@@ -976,6 +1193,9 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
         deliverable: 'Submit 15 tailored applications with portfolio proof',
         definitionOfDone: '15 applications logged with tailored cover letters and role-matched bullets.',
         expectedOutcome: 'Active interview pipeline for target roles.',
+        resources: [
+          { title: 'Role-Tailored Cover Letter & Outreach Briefs', type: 'Course' },
+        ],
         completed: false,
       },
     ],
@@ -1088,10 +1308,24 @@ export function buildSeedDataForProfile(userId: string, profile: StudentProfile)
       description: isAiFocused
         ? 'An evaluation-first retrieval pipeline that indexes academic PDFs, cites exact passages, and measures hallucination rate.'
         : 'A full-stack developer productivity tool with live diff annotations, GitHub webhook sync, and role-based workspaces.',
+      problemStatement: isAiFocused
+        ? 'Standard LLM Q&A assistants frequently fabricate unsupported claims when summarizing dense research papers without span-level citation checks.'
+        : 'Student engineering teams struggle to keep API contracts, automated tests, and PR review notes aligned across fast iterations.',
       careerPurpose: `Demonstrates end-to-end ${profile.careerGoal} execution with verifiable reliability benchmarks.`,
       skillsDemonstrated: isAiFocused
         ? ['Python', 'RAG & Vector Databases', 'TypeScript', 'MLOps & Model Evaluation']
         : ['TypeScript', 'React', 'System Design & APIs', 'Automated Testing'],
+      skillsGained: isAiFocused
+        ? ['Citation Grounding', 'Vector Indexing', 'Regression Benchmarking']
+        : ['Schema Validation', 'Integration Testing', 'API Contract Design'],
+      expectedOutcome: isAiFocused
+        ? 'A reproducible GitHub repo with a 50-question evaluation benchmark table and verifiable citation highlights.'
+        : 'A deployed web app with automated Vitest suites, clear API docs, and architecture diagrams.',
+      githubDocSuggestions: [
+        'Include an architecture diagram showing ingestion, retrieval, and evaluation flow.',
+        'Add a Benchmarks table comparing latency and precision across chunk sizes.',
+        'Document one-command local setup with .env.example (zero real secrets).',
+      ],
       difficulty: 'Intermediate',
       estimatedTimeline: '2–3 weeks (6–8 hrs/week)',
       techStack: isAiFocused ? ['Python', 'TypeScript', 'Gemini API', 'Vector Search'] : ['TypeScript', 'React', 'Node.js', 'Docker'],
@@ -1355,7 +1589,11 @@ export const AI_ENGINEER_DEMO_PROFILE: StudentProfile = {
   branch: 'Computer Science & Engineering',
   academicYear: '3rd Year',
   graduationTimeline: 'May 2027',
+  academicPerformance: '8.7 CGPA',
+  placementTimeline: 'Summer 2027 Internship Cycle',
   technicalSkills: ['Python', 'TypeScript', 'React', 'SQL', 'Git', 'Scikit-learn'],
+  nonTechnicalSkills: ['Technical Writing', 'System Design Communication', 'Team Collaboration'],
+  certifications: ['DeepLearning.AI — Prompt Engineering', 'AWS Cloud Foundations (In Progress)'],
   skillConfidence: {
     Python: 4,
     TypeScript: 4,

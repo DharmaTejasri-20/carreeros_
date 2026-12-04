@@ -53,6 +53,9 @@ export function BuildModule() {
   } = useCareer();
 
   const [focusArea, setFocusArea] = useState('');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<
+    'All' | 'Beginner' | 'Intermediate' | 'Advanced'
+  >('All');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<unknown>(null);
   const [grounding, setGrounding] = useState<AiGroundingMeta | undefined>(undefined);
@@ -67,10 +70,15 @@ export function BuildModule() {
   const [ideas, setIdeas] = useState<
     Array<{
       title: string;
+      difficulty?: 'Beginner' | 'Intermediate' | 'Advanced';
+      problemStatement?: string;
       description: string;
       techStack: string[];
+      skillsGained?: string[];
+      expectedOutcome?: string;
       roadmapSteps: string[];
       acceptanceCriteria?: string[];
+      githubDocSuggestions?: string[];
       impactPitch: string;
     }>
   >([]);
@@ -92,7 +100,10 @@ export function BuildModule() {
     setAiLoading(true);
     setAiError(null);
     try {
-      const res = await generateAiProjects(profile, focusArea, { isDemoMode });
+      const res = await generateAiProjects(profile, focusArea, {
+        isDemoMode,
+        difficulty: selectedDifficulty,
+      });
       setIsDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setIdeas(res.projects || []);
       setGrounding(res.grounding);
@@ -107,9 +118,13 @@ export function BuildModule() {
     await addProject({
       title: idea.title,
       description: idea.description,
+      problemStatement: idea.problemStatement,
       careerPurpose: idea.impactPitch || `Demonstrates core ${profile.careerGoal} proof.`,
       skillsDemonstrated: idea.techStack.slice(0, 4),
-      difficulty: 'Intermediate',
+      skillsGained: idea.skillsGained || idea.techStack.slice(0, 4),
+      expectedOutcome: idea.expectedOutcome,
+      githubDocSuggestions: idea.githubDocSuggestions,
+      difficulty: idea.difficulty || (selectedDifficulty === 'All' ? 'Intermediate' : selectedDifficulty),
       estimatedTimeline: '2–3 weeks',
       techStack: idea.techStack,
       roadmapSteps: idea.roadmapSteps,
@@ -342,13 +357,36 @@ export function BuildModule() {
 
       {/* AI Project Generator */}
       <form onSubmit={handleGenerateIdeas} className="glass-surface rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Project Difficulty Level:
+          </span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Project difficulty filter">
+            {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                aria-pressed={selectedDifficulty === lvl}
+                onClick={() => setSelectedDifficulty(lvl)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                  selectedDifficulty === lvl
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-100 dark:bg-slate-900/80 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
             value={focusArea}
             onChange={(e) => setFocusArea(e.target.value)}
             placeholder="Optional focus (e.g., RAG evaluation, healthcare AI, real-time collaborative app)..."
-            className="flex-1 px-4 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="flex-1 px-4 py-2.5 cos-input text-sm"
           />
           <button
             type="submit"
@@ -390,16 +428,39 @@ export function BuildModule() {
           {ideas.map((idea) => (
             <div key={idea.title} className="glass-elevated rounded-xl p-6 flex flex-col justify-between gap-4">
               <div className="space-y-3">
-                <p className="text-xs font-medium text-blue-400">AI Project Blueprint</p>
-                <h3 className="font-display text-lg font-semibold text-white">{idea.title}</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">{idea.description}</p>
-                <p className="text-xs text-slate-400">
-                  <span className="text-slate-200 font-medium">Stack: </span>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-blue-600 dark:text-blue-400">AI Project Blueprint</p>
+                  {idea.difficulty && (
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-violet-500/15 border border-violet-500/35 text-violet-700 dark:text-violet-300">
+                      {idea.difficulty}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">{idea.title}</h3>
+                {idea.problemStatement && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <strong>Problem:</strong> {idea.problemStatement}
+                  </p>
+                )}
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{idea.description}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <span className="text-slate-800 dark:text-slate-200 font-medium">Stack: </span>
                   {idea.techStack.join(' · ')}
                 </p>
+                {idea.skillsGained && idea.skillsGained.length > 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-slate-800 dark:text-slate-200 font-medium">Skills Gained: </span>
+                    {idea.skillsGained.join(' · ')}
+                  </p>
+                )}
+                {idea.expectedOutcome && (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                    <strong>Expected Outcome:</strong> {idea.expectedOutcome}
+                  </p>
+                )}
                 <div className="space-y-1 pt-1">
-                  <p className="text-xs font-semibold text-slate-300">Build Roadmap:</p>
-                  <ol className="space-y-1 text-xs text-slate-400 list-decimal list-inside">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Build Roadmap:</p>
+                  <ol className="space-y-1 text-xs text-slate-600 dark:text-slate-400 list-decimal list-inside">
                     {idea.roadmapSteps.map((st, idx) => (
                       <li key={idx}>{st}</li>
                     ))}
@@ -407,10 +468,20 @@ export function BuildModule() {
                 </div>
                 {idea.acceptanceCriteria && idea.acceptanceCriteria.length > 0 && (
                   <div className="space-y-1 pt-1">
-                    <p className="text-xs font-semibold text-emerald-300">Acceptance Criteria:</p>
-                    <ul className="space-y-1 text-xs text-slate-300">
+                    <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-300">Acceptance Criteria:</p>
+                    <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
                       {idea.acceptanceCriteria.map((ac, idx) => (
                         <li key={idx}>· {ac}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {idea.githubDocSuggestions && idea.githubDocSuggestions.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <p className="text-xs font-semibold text-blue-600 dark:text-blue-300">GitHub README Essentials:</p>
+                    <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                      {idea.githubDocSuggestions.map((docItem, idx) => (
+                        <li key={idx}>· {docItem}</li>
                       ))}
                     </ul>
                   </div>
@@ -420,7 +491,7 @@ export function BuildModule() {
               <button
                 type="button"
                 onClick={() => handleAdoptIdea(idea)}
-                className="w-full py-2.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/35 border border-blue-500/40 text-xs font-semibold text-blue-200 transition-colors"
+                className="w-full py-2.5 rounded-lg bg-blue-600/15 dark:bg-blue-600/25 hover:bg-blue-600/30 border border-blue-500/40 text-xs font-semibold text-blue-700 dark:text-blue-200 transition-colors"
               >
                 Add to My Portfolio
               </button>
@@ -547,18 +618,36 @@ export function BuildModule() {
                     )}
                   </div>
 
-                  <p className="text-sm text-slate-300 leading-relaxed">{proj.description}</p>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{proj.description}</p>
+                  {proj.problemStatement && (
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      <span className="font-medium">Problem Solved: </span>
+                      {proj.problemStatement}
+                    </p>
+                  )}
                   {proj.careerPurpose && (
-                    <p className="text-xs text-blue-300">
-                      <span className="text-slate-400 font-medium">Career impact: </span>
+                    <p className="text-xs text-blue-600 dark:text-blue-300">
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Career impact: </span>
                       {proj.careerPurpose}
                     </p>
                   )}
+                  {proj.expectedOutcome && (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                      <span className="font-medium">Expected Outcome: </span>
+                      {proj.expectedOutcome}
+                    </p>
+                  )}
 
-                  <p className="text-xs text-slate-400">
-                    <span className="text-slate-200 font-medium">Tech Stack: </span>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-slate-800 dark:text-slate-200 font-medium">Tech Stack: </span>
                     {proj.techStack.join(' · ')}
                   </p>
+                  {proj.skillsGained && proj.skillsGained.length > 0 && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-800 dark:text-slate-200 font-medium">Skills Gained: </span>
+                      {proj.skillsGained.join(' · ')}
+                    </p>
+                  )}
 
                   {proj.acceptanceCriteria && proj.acceptanceCriteria.length > 0 && (
                     <div className="space-y-1">

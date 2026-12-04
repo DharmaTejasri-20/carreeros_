@@ -13,8 +13,10 @@ import {
   LogOut,
   Map,
   Menu,
+  Moon,
   MoreHorizontal,
   RotateCcw,
+  Sun,
   Trophy,
   Undo2,
   UserCircle2,
@@ -66,6 +68,8 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
     profile,
     activeModule,
     setActiveModule,
+    theme,
+    toggleTheme,
     notifications,
     markNotificationRead,
     dismissNotification,
@@ -113,14 +117,14 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => handleNav('dashboard')}
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
+            className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
           >
             CareerOS
           </button>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded"
+            className="lg:hidden p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded"
             aria-label="Close navigation drawer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -139,19 +143,19 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => handleNav(item.key)}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-blue-600/20 text-white border border-blue-500/40'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50 border border-transparent'
+                    ? 'bg-blue-600/15 dark:bg-blue-600/20 text-blue-700 dark:text-white border border-blue-500/40'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50 border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${active ? 'text-blue-400' : 'text-slate-400'}`}
+                    className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`}
                     aria-hidden="true"
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.index && (
-                  <span className="font-mono text-[11px] tabular-nums text-slate-500 shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                     {item.index}
                   </span>
                 )}
@@ -161,36 +165,36 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="pt-4 border-t border-slate-800/80 space-y-2">
+      <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
         <button
           type="button"
           onClick={() => handleNav('profile')}
           aria-current={activeModule === 'profile' ? 'page' : undefined}
           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
             activeModule === 'profile'
-              ? 'bg-slate-800 text-white'
-              : 'hover:bg-slate-800/50 text-slate-300'
+              ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+              : 'hover:bg-slate-100 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
           }`}
         >
           <img
             src={user?.photoURL || '/src/assets/images/student_profile_avatar_1796311356724.jpg'}
             alt={profile?.name || 'Student avatar'}
             referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-full object-cover border border-slate-700 shrink-0"
+            className="w-8 h-8 rounded-full object-cover border border-slate-300 dark:border-slate-700 shrink-0"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-white truncate">{profile?.name || 'Student'}</p>
-            <p className="text-xs text-slate-400 truncate tabular-nums">
+            <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{profile?.name || 'Student'}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
               {profile?.careerGoal || 'Target Role'} · {profile?.readinessScore ?? 0}/100
             </p>
           </div>
-          <UserCircle2 className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+          <UserCircle2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
         </button>
 
         <button
           type="button"
           onClick={() => logout()}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-rose-300 hover:bg-slate-800/40 transition-colors whitespace-nowrap"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-colors whitespace-nowrap"
         >
           <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
           {isDemoMode ? 'Exit Demo Mode' : 'Sign Out'}
@@ -200,7 +204,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#080D1A] text-slate-100 flex">
+    <div className="min-h-screen bg-[var(--cos-bg-canvas)] text-[var(--cos-text-primary)] flex transition-colors duration-200">
       <a
         href="#workspace-main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-sm"
@@ -211,7 +215,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
       {/* Desktop Sidebar */}
       <aside
         aria-label="Sidebar navigation"
-        className="hidden lg:block w-64 shrink-0 border-r border-slate-800/80 bg-[#0A1020] sticky top-0 h-screen overflow-y-auto"
+        className="hidden lg:block w-64 shrink-0 border-r border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0A1020] sticky top-0 h-screen overflow-y-auto"
       >
         {sidebarContent}
       </aside>
@@ -225,7 +229,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
           className="fixed inset-0 z-50 lg:hidden flex"
         >
           <div className="fixed inset-0 bg-black/75" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0A1020] border-r border-slate-800 h-full overflow-y-auto">
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#0A1020] border-r border-slate-200 dark:border-slate-800 h-full overflow-y-auto">
             {sidebarContent}
           </aside>
         </div>
@@ -234,22 +238,22 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
       {/* Main Content Viewport */}
       <div className="flex-1 min-w-0 flex flex-col pb-16 lg:pb-0">
         {/* Top Bar Contract */}
-        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#080D1A]/90 backdrop-blur-xl px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#080D1A]/90 backdrop-blur-xl px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-800 text-slate-300 hover:text-white"
+              className="lg:hidden p-2 rounded-lg border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               aria-label="Open navigation menu"
             >
               <Menu className="w-4 h-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline">CareerOS</span>
-              <span className="text-slate-600 hidden sm:inline" aria-hidden="true">/</span>
-              <span className="font-display font-semibold text-white truncate">{currentTitle}</span>
+              <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">CareerOS</span>
+              <span className="text-slate-400 dark:text-slate-600 hidden sm:inline" aria-hidden="true">/</span>
+              <span className="font-display font-semibold text-slate-900 dark:text-white truncate">{currentTitle}</span>
               {isDemoMode && (
-                <span className="hidden md:inline-block ml-1.5 px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-200 whitespace-nowrap">
+                <span className="hidden md:inline-block ml-1.5 px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-700 dark:text-amber-200 whitespace-nowrap">
                   Demo Mode
                 </span>
               )}
@@ -261,7 +265,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => signInWithGoogle()}
-                className="hidden sm:inline-flex items-center px-3.5 py-1.5 rounded-lg border border-slate-700 hover:border-blue-500/50 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+                className="hidden sm:inline-flex items-center px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-blue-500/50 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
               >
                 Save Plan to Google Account
               </button>
@@ -269,10 +273,24 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
 
             <button
               type="button"
+              onClick={() => toggleTheme()}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/80 hover:border-blue-500/50 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4 text-slate-700" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setNotifOpen((v) => !v)}
               aria-label={`Notifications (${unreadCount} unread)`}
               aria-expanded={notifOpen}
-              className="relative p-2 rounded-lg border border-slate-800 bg-slate-900/80 hover:border-slate-600 text-slate-300 hover:text-white transition-colors"
+              className="relative p-2 rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/80 hover:border-slate-500 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
             >
               <Bell className="w-4 h-4" aria-hidden="true" />
               {unreadCount > 0 && (
@@ -286,10 +304,10 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
               <div
                 role="region"
                 aria-label="Notification Center"
-                className="absolute right-0 top-12 w-80 sm:w-96 rounded-xl border border-slate-700 bg-[#0B1222] shadow-2xl p-4 space-y-3 z-50"
+                className="absolute right-0 top-12 w-80 sm:w-96 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1222] shadow-2xl p-4 space-y-3 z-50"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                  <span className="text-xs font-semibold text-white">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
                     Career Notifications ({notifications.length})
                   </span>
                   <div className="flex items-center gap-2">
@@ -297,7 +315,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                       <button
                         type="button"
                         onClick={() => markAllNotificationsRead()}
-                        className="text-[11px] text-blue-400 hover:text-blue-300"
+                        className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
                       >
                         Mark all read
                       </button>
@@ -308,7 +326,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                         handleNav('profile');
                         setNotifOpen(false);
                       }}
-                      className="text-[11px] text-slate-400 hover:text-white"
+                      className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     >
                       Preferences
                     </button>
@@ -316,7 +334,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                 </div>
 
                 {notifications.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
                     All caught up. Adjust alert triggers anytime in Profile preferences.
                   </p>
                 ) : (
@@ -326,12 +344,12 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                         key={n.id}
                         className={`rounded-lg border p-3 text-xs space-y-1.5 ${
                           n.read
-                            ? 'border-slate-800/80 bg-slate-950/40 text-slate-400'
-                            : 'border-blue-500/35 bg-blue-950/20 text-slate-200'
+                            ? 'border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/40 text-slate-500 dark:text-slate-400'
+                            : 'border-blue-500/35 bg-blue-50 dark:bg-blue-950/20 text-slate-700 dark:text-slate-200'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-white">{n.title}</span>
+                          <span className="font-semibold text-slate-900 dark:text-white">{n.title}</span>
                           <button
                             type="button"
                             aria-label={`Dismiss notification ${n.title}`}
@@ -532,7 +550,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
       {/* Compact Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 border-t border-slate-800 bg-[#0A1020]/95 backdrop-blur-xl grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0A1020]/95 backdrop-blur-xl grid grid-cols-5"
       >
         {MOBILE_BAR_KEYS.map((key) => {
           const item = NAV_ITEMS.find((i) => i.key === key)!;
@@ -545,7 +563,9 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
               aria-current={active ? 'page' : undefined}
               onClick={() => handleNav(key)}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                active ? 'text-blue-400' : 'text-slate-400 hover:text-white'
+                active
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Icon className="w-4 h-4" aria-hidden="true" />
@@ -556,7 +576,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-400 hover:text-white"
+          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
         >
           <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
           <span>More</span>

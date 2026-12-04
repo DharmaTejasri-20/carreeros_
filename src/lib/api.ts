@@ -26,6 +26,7 @@ import {
   demoRunIdentityAudit,
   demoRunSkillGapAnalysis,
   demoTailorApplicationMaterials,
+  inspectResumeStructureLocal,
 } from './demoAi';
 
 export type ApiErrorKind = 'rate_limit' | 'auth_expired' | 'offline' | 'not_configured' | 'timeout' | 'server';
@@ -202,7 +203,7 @@ export function generateAiRoadmap(
   profile: StudentProfile,
   timeframe: '3-Month' | '6-Month' | '12-Month',
   completedMilestones: string[],
-  options?: AiCallOptions
+  options?: AiCallOptions & { level?: 'Beginner' | 'Intermediate' | 'Advanced' }
 ): Promise<{
   grounding?: AiGroundingMeta;
   milestones: RoadmapMilestone[];
@@ -210,8 +211,15 @@ export function generateAiRoadmap(
   adaptiveNotes: string[];
   isDemoResult?: boolean;
 }> {
-  if (options?.isDemoMode) return demoGenerateAiRoadmap(profile, timeframe, completedMilestones);
-  return postJson('/api/ai/roadmap', { profile, timeframe, completedMilestones }, 32000, options?.signal);
+  if (options?.isDemoMode) {
+    return demoGenerateAiRoadmap(profile, timeframe, completedMilestones, options?.level);
+  }
+  return postJson(
+    '/api/ai/roadmap',
+    { profile, timeframe, completedMilestones, level: options?.level },
+    32000,
+    options?.signal
+  );
 }
 
 export function runSkillGapAnalysis(
@@ -234,21 +242,31 @@ export function generateSkillQuiz(
 export function generateAiProjects(
   profile: StudentProfile,
   focusArea?: string,
-  options?: AiCallOptions
+  options?: AiCallOptions & { difficulty?: 'All' | 'Beginner' | 'Intermediate' | 'Advanced' }
 ): Promise<{
   grounding?: AiGroundingMeta;
   projects: Array<{
     title: string;
+    difficulty?: 'Beginner' | 'Intermediate' | 'Advanced';
+    problemStatement?: string;
     description: string;
     techStack: string[];
+    skillsGained?: string[];
+    expectedOutcome?: string;
     roadmapSteps: string[];
     acceptanceCriteria?: string[];
+    githubDocSuggestions?: string[];
     impactPitch: string;
   }>;
   isDemoResult?: boolean;
 }> {
-  if (options?.isDemoMode) return demoGenerateAiProjects(profile, focusArea);
-  return postJson('/api/ai/projects', { profile, focusArea }, 32000, options?.signal);
+  if (options?.isDemoMode) return demoGenerateAiProjects(profile, focusArea, options?.difficulty);
+  return postJson(
+    '/api/ai/projects',
+    { profile, focusArea, difficulty: options?.difficulty },
+    32000,
+    options?.signal
+  );
 }
 
 export function reviewProjectProof(
@@ -265,6 +283,51 @@ export function reviewProjectProof(
 }> {
   if (options?.isDemoMode) return demoReviewProjectProof(profile, project);
   return postJson('/api/ai/project-review', { profile, project }, 32000, options?.signal);
+}
+
+export async function extractResumeFile(
+  file: File,
+  options?: { signal?: AbortSignal }
+): Promise<{
+  text: string;
+  pageCount: number;
+  extractedSections: NonNullable<IdentityAuditResult['extractedSections']>;
+  missingSections: string[];
+  formattingChecklist: NonNullable<IdentityAuditResult['formattingChecklist']>;
+}> {
+  const lower = file.name.toLowerCase();
+  if (!lower.endsWith('.pdf') && !lower.endsWith('.txt') && !lower.endsWith('.md')) {
+    throw new ApiError('Please upload a .pdf, .txt, or .md resume file.', 'server', 400);
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new ApiError('Resume file must be under 5 MB.', 'server', 400);
+  }
+
+  if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+    const text = (await file.text()).trim().slice(0, 6000);
+    if (!text) {
+      throw new ApiError('Uploaded text file appears empty.', 'server', 400);
+    }
+    return {
+      text,
+      pageCount: 1,
+      ...inspectResumeStructureLocal(text),
+    };
+  }
+
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const base64Data = btoa(binary);
+  return postJson(
+    '/api/resume/extract',
+    { filename: file.name, base64Data },
+    32000,
+    options?.signal
+  );
 }
 
 export function runIdentityAudit(
@@ -322,9 +385,11 @@ export function generateInterviewQuestions(
   profile: StudentProfile,
   targetRole: string,
   company: string,
-  options?: AiCallOptions
+  options?: AiCallOptions & { focusCategory?: 'Mix' | 'Technical' | 'HR' | 'Role-Specific' | 'Coding' }
 ): Promise<{ questions: InterviewQuestion[]; isDemoResult?: boolean }> {
-  if (options?.isDemoMode) return demoGenerateInterviewQuestions(profile, targetRole, company);
+  if (options?.isDemoMode) {
+    return demoGenerateInterviewQuestions(profile, targetRole, company, options?.focusCategory);
+  }
   return postJson(
     '/api/ai/interview',
     {
@@ -332,6 +397,7 @@ export function generateInterviewQuestions(
       profile,
       targetRole,
       company,
+      focusCategory: options?.focusCategory,
     },
     32000,
     options?.signal

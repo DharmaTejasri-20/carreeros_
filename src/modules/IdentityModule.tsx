@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
-import { runIdentityAudit } from '../lib/api';
+import { extractResumeFile, runIdentityAudit } from '../lib/api';
 import { buildDefaultResumeVersions } from '../lib/demoSeed';
 import { trackEvent } from '../lib/analytics';
 import { AiGroundingCard } from '../components/AiGroundingCard';
@@ -68,9 +68,17 @@ export function IdentityModule() {
   );
 
   const [auditing, setAuditing] = useState(false);
+  const [extractingFile, setExtractingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [extractedStructure, setExtractedStructure] = useState<{
+    pageCount: number;
+    extractedSections: NonNullable<IdentityAuditResult['extractedSections']>;
+    missingSections: string[];
+    formattingChecklist: NonNullable<IdentityAuditResult['formattingChecklist']>;
+  } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [audit, setAudit] = useState<IdentityAuditResult | null>(null);
   const [isDemoAi, setIsDemoAi] = useState(false);
@@ -144,33 +152,34 @@ export function IdentityModule() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadNotice(null);
-
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (ext === 'pdf' || ext === 'docx' || ext === 'doc') {
+    setUploadError(null);
+    setExtractingFile(true);
+    try {
+      const parsed = await extractResumeFile(file);
+      setResumeSummary(parsed.text.slice(0, 6000));
+      setExtractedStructure({
+        pageCount: parsed.pageCount,
+        extractedSections: parsed.extractedSections,
+        missingSections: parsed.missingSections,
+        formattingChecklist: parsed.formattingChecklist,
+      });
       setUploadNotice(
-        `Selected "${file.name}". Binary PDF/DOCX parsing is not run locally — copy-paste your resume text below or upload a .txt / .md export for instant ATS scoring.`
+        `Extracted "${file.name}" (${parsed.pageCount} page${parsed.pageCount === 1 ? '' : 's'}). Review detected sections below and click Run ATS & Identity Audit.`
       );
-      return;
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : 'Could not extract resume file. Please try a .pdf, .txt, or .md resume.'
+      );
+    } finally {
+      setExtractingFile(false);
+      e.target.value = '';
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      if (text.trim()) {
-        setResumeSummary(text.slice(0, 6000));
-        setUploadNotice(`Loaded "${file.name}" into your resume draft.`);
-      } else {
-        setUploadNotice(`"${file.name}" appears empty. Paste your resume text below.`);
-      }
-    };
-    reader.onerror = () => {
-      setUploadNotice('Could not read file. Please paste your resume text directly.');
-    };
-    reader.readAsText(file);
   };
 
   const handleRunAudit = async () => {
@@ -473,28 +482,71 @@ export function IdentityModule() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".txt,.md,.pdf,.doc,.docx"
+                  accept=".pdf,.txt,.md"
                   onChange={handleFileUpload}
                   className="hidden"
                   aria-label="Upload resume file"
                 />
                 <button
                   type="button"
+                  disabled={extractingFile}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-700 hover:border-slate-500 text-xs text-slate-300 hover:text-white"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 hover:border-slate-500 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-60"
                 >
-                  <Upload className="w-3 h-3" aria-hidden="true" />
-                  Upload .txt / .md
+                  {extractingFile ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  {extractingFile ? 'Extracting...' : 'Upload PDF / TXT / MD'}
                 </button>
               </div>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Upload a plain-text (.txt / .md) resume export, or paste text directly from PDF/DOCX for ATS evaluation.
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Upload a real PDF (.pdf) or plain-text (.txt / .md) resume to extract text, inspect detected sections, and score compatibility.
             </p>
+            {uploadError && (
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-300 dark:border-rose-500/35 rounded-lg px-3 py-2">
+                {uploadError}
+              </p>
+            )}
             {uploadNotice && (
-              <p className="text-xs text-blue-300 bg-blue-950/30 border border-blue-500/30 rounded-lg px-3 py-2">
+              <p className="text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/30 border border-blue-300 dark:border-blue-500/30 rounded-lg px-3 py-2">
                 {uploadNotice}
               </p>
+            )}
+            {extractedStructure && (
+              <div className="cos-inset rounded-lg p-3 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    Extracted Sections ({extractedStructure.pageCount} page{extractedStructure.pageCount === 1 ? '' : 's'})
+                  </span>
+                  {extractedStructure.missingSections.length > 0 ? (
+                    <span className="text-[11px] text-amber-600 dark:text-amber-300">
+                      Missing: {extractedStructure.missingSections.join(', ')}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-emerald-600 dark:text-emerald-300">
+                      Core sections detected
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(extractedStructure.extractedSections).map(([sec, found]) => (
+                    <span
+                      key={sec}
+                      className={`px-2 py-0.5 rounded text-[11px] border capitalize ${
+                        found
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {found ? '✓ ' : 'Missing: '}
+                      {sec}
+                    </span>
+                  ))}
+                </div>
+              </div>
             )}
             <textarea
               id="identity-resume"
@@ -502,7 +554,7 @@ export function IdentityModule() {
               value={resumeSummary}
               onChange={(e) => setResumeSummary(e.target.value)}
               placeholder="Paste your resume summary, experience bullets, and project metrics here for ATS analysis..."
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+              className="w-full px-3.5 py-2.5 cos-input text-sm"
             />
           </div>
 
@@ -547,25 +599,80 @@ export function IdentityModule() {
               <div className="glass-elevated rounded-xl p-6 space-y-5">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-lg font-semibold text-white">ATS Resume Score</h2>
-                    <p className="text-xs text-slate-300 mt-0.5">{audit.atsFeedback}</p>
+                    <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                      ATS Resume Score (Estimated Compatibility)
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{audit.atsFeedback}</p>
                   </div>
-                  <span className="font-mono text-3xl font-bold text-blue-400 tabular-nums shrink-0">
+                  <span className="font-mono text-3xl font-bold text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
                     {audit.atsScore}
-                    <span className="text-sm text-slate-400">/100</span>
+                    <span className="text-sm text-slate-500 dark:text-slate-400">/100</span>
                   </span>
                 </div>
 
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2">
+                  {audit.scoreDisclaimer ||
+                    'Estimated ATS compatibility indicator based on keyword alignment, quantified impact, and resume structure — not an official employer ATS score.'}
+                </p>
+
                 {audit.atsScoreExplanation && (
-                  <p className="text-xs text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg p-3 leading-relaxed">
-                    <span className="font-semibold text-blue-300">Scoring breakdown: </span>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg p-3 leading-relaxed">
+                    <span className="font-semibold text-blue-600 dark:text-blue-300">Scoring breakdown: </span>
                     {audit.atsScoreExplanation}
                   </p>
                 )}
 
+                {(audit.extractedSections || audit.missingSections || audit.formattingChecklist) && (
+                  <div className="cos-inset rounded-xl p-4 space-y-3 text-xs">
+                    {audit.extractedSections && (
+                      <div className="space-y-1.5">
+                        <p className="font-semibold text-slate-900 dark:text-white">Detected Resume Sections</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {Object.entries(audit.extractedSections).map(([sec, found]) => (
+                            <span
+                              key={sec}
+                              className={`px-2 py-0.5 rounded text-[11px] border capitalize ${
+                                found
+                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                              }`}
+                            >
+                              {found ? '✓ ' : 'Missing: '}
+                              {sec}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {audit.missingSections && audit.missingSections.length > 0 && (
+                      <p className="text-amber-700 dark:text-amber-300">
+                        <strong>Missing Sections Warning:</strong> Add {audit.missingSections.join(', ')} to improve recruiter scan clarity.
+                      </p>
+                    )}
+                    {audit.formattingChecklist && audit.formattingChecklist.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="font-semibold text-slate-900 dark:text-white">ATS Formatting Checklist</p>
+                        {audit.formattingChecklist.map((chk, idx) => (
+                          <p
+                            key={idx}
+                            className={
+                              chk.passed
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }
+                          >
+                            {chk.passed ? '✓ ' : '• '}
+                            <strong>{chk.item}:</strong> {chk.tip}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-amber-400">Missing ATS Keywords</p>
-                  <p className="text-xs text-slate-300">{audit.missingKeywords.join(' · ')}</p>
+                  <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">Missing ATS Keywords</p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">{audit.missingKeywords.join(' · ')}</p>
                 </div>
 
                 <div className="space-y-2">

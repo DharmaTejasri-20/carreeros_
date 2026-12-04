@@ -71,6 +71,7 @@ const DEMO_WORKSPACE_STORAGE_KEY = 'careeros_demo_workspace_v2';
 const DEMO_ACTIVE_STORAGE_KEY = 'careeros_demo_active';
 const AUTH_SESSION_HINT_KEY = 'careeros_has_session';
 const NOTIFICATION_STATE_KEY = 'careeros_notification_state_v1';
+const THEME_STORAGE_KEY = 'careeros_theme';
 const AUTH_INIT_TIMEOUT_MS = 9000;
 
 interface PendingDemoMigration {
@@ -141,6 +142,8 @@ export interface CareerContextValue {
   needsOnboarding: boolean;
   activeModule: ModuleKey;
   setActiveModule: (mod: ModuleKey) => void;
+  theme: 'dark' | 'light';
+  toggleTheme: () => void;
   timeBudget: TimeBudgetMode;
   setTimeBudget: (mode: TimeBudgetMode) => void;
   showLanding: boolean;
@@ -236,8 +239,12 @@ export interface CareerContextValue {
         ProjectDoc,
         | 'title'
         | 'description'
+        | 'problemStatement'
         | 'careerPurpose'
         | 'skillsDemonstrated'
+        | 'skillsGained'
+        | 'expectedOutcome'
+        | 'githubDocSuggestions'
         | 'difficulty'
         | 'estimatedTimeline'
         | 'techStack'
@@ -386,6 +393,15 @@ function buildProfileWritePayload(
   };
   if (includeCreatedAt) payload.createdAt = serverTimestamp();
   if (input.graduationTimeline) payload.graduationTimeline = input.graduationTimeline.slice(0, 40);
+  if (input.nonTechnicalSkills && input.nonTechnicalSkills.length > 0) {
+    payload.nonTechnicalSkills = input.nonTechnicalSkills.slice(0, 20);
+  }
+  if (input.certifications && input.certifications.length > 0) {
+    payload.certifications = input.certifications.slice(0, 20);
+  }
+  if (input.academicPerformance) payload.academicPerformance = input.academicPerformance.slice(0, 60);
+  if (input.placementTimeline) payload.placementTimeline = input.placementTimeline.slice(0, 80);
+  if (input.themePreference) payload.themePreference = input.themePreference;
   if (input.skillConfidence && Object.keys(input.skillConfidence).length > 0) {
     payload.skillConfidence = input.skillConfidence;
   }
@@ -495,6 +511,15 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<StudentProfile | null>(initialDemo?.profile ?? null);
   const [profileChecked, setProfileChecked] = useState(Boolean(initialDemo));
   const [activeModule, setActiveModule] = useState<ModuleKey>(initialDemo?.activeModule ?? 'dashboard');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'dark';
+  });
   const [timeBudget, setTimeBudget] = useState<TimeBudgetMode>('30m');
   const [showLanding, setShowLanding] = useState(!initialDemo);
   const [notifState, setNotifState] = useState<{ readIds: string[]; dismissedIds: string[] }>(() =>
@@ -528,6 +553,21 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     isDemoRef.current = isDemoMode;
   }, [isDemoMode]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   // Persist Demo Mode state automatically to localStorage across page refreshes
   useEffect(() => {
@@ -686,8 +726,12 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (p.problemStatement) payload.problemStatement = p.problemStatement.slice(0, 600);
       if (p.careerPurpose) payload.careerPurpose = p.careerPurpose.slice(0, 400);
       if (p.skillsDemonstrated) payload.skillsDemonstrated = p.skillsDemonstrated.slice(0, 15);
+      if (p.skillsGained) payload.skillsGained = p.skillsGained.slice(0, 15);
+      if (p.expectedOutcome) payload.expectedOutcome = p.expectedOutcome.slice(0, 500);
+      if (p.githubDocSuggestions) payload.githubDocSuggestions = p.githubDocSuggestions.slice(0, 10);
       if (p.difficulty) payload.difficulty = p.difficulty;
       if (p.estimatedTimeline) payload.estimatedTimeline = p.estimatedTimeline.slice(0, 80);
       if (p.acceptanceCriteria) payload.acceptanceCriteria = p.acceptanceCriteria.slice(0, 10);
@@ -1384,6 +1428,7 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
       'notificationPreferences',
       'studyStreak',
       'resumeVersions',
+      'themePreference',
     ];
     const isMetaOnly =
       !isIdentityOnly &&
@@ -1420,6 +1465,11 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         'academicYear',
         'graduationTimeline',
         'technicalSkills',
+        'nonTechnicalSkills',
+        'certifications',
+        'academicPerformance',
+        'placementTimeline',
+        'themePreference',
         'skillConfidence',
         'interests',
         'careerGoal',
@@ -1438,6 +1488,10 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const goalChanged =
+      Boolean(fields.careerGoal) &&
+      fields.careerGoal!.trim().toLowerCase() !== profile.careerGoal.trim().toLowerCase();
+
     await applyReadinessAndProfileUpdate({
       nextProfile: merged,
       reason: isIdentityOnly
@@ -1446,6 +1500,14 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
       triggerAction: isIdentityOnly ? 'identity_updated' : 'profile_updated',
       extraPatch,
     });
+
+    if (goalChanged && fields.careerGoal) {
+      setActionBanner({
+        id: uid(),
+        message: `Target career goal changed to "${fields.careerGoal}". Visit Career Roadmap to re-align your milestones to your updated goal.`,
+        variant: 'info',
+      });
+    }
   };
 
   const updateLastActiveSession = async (session: Omit<LastActiveSession, 'updatedAt'>) => {
@@ -2558,8 +2620,12 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (enrichedProject.problemStatement) payload.problemStatement = enrichedProject.problemStatement.slice(0, 600);
     if (enrichedProject.careerPurpose) payload.careerPurpose = enrichedProject.careerPurpose.slice(0, 400);
     if (enrichedProject.skillsDemonstrated) payload.skillsDemonstrated = enrichedProject.skillsDemonstrated.slice(0, 15);
+    if (enrichedProject.skillsGained) payload.skillsGained = enrichedProject.skillsGained.slice(0, 15);
+    if (enrichedProject.expectedOutcome) payload.expectedOutcome = enrichedProject.expectedOutcome.slice(0, 500);
+    if (enrichedProject.githubDocSuggestions) payload.githubDocSuggestions = enrichedProject.githubDocSuggestions.slice(0, 10);
     if (enrichedProject.difficulty) payload.difficulty = enrichedProject.difficulty;
     if (enrichedProject.estimatedTimeline) payload.estimatedTimeline = enrichedProject.estimatedTimeline.slice(0, 80);
     if (enrichedProject.acceptanceCriteria) payload.acceptanceCriteria = enrichedProject.acceptanceCriteria.slice(0, 10);
@@ -2596,8 +2662,12 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         ProjectDoc,
         | 'title'
         | 'description'
+        | 'problemStatement'
         | 'careerPurpose'
         | 'skillsDemonstrated'
+        | 'skillsGained'
+        | 'expectedOutcome'
+        | 'githubDocSuggestions'
         | 'difficulty'
         | 'estimatedTimeline'
         | 'techStack'
@@ -2982,6 +3052,8 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
     needsOnboarding,
     activeModule,
     setActiveModule,
+    theme,
+    toggleTheme,
     timeBudget,
     setTimeBudget,
     showLanding,

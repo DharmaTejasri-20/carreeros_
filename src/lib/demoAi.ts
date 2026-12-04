@@ -212,7 +212,8 @@ export async function demoRunCareerDiscovery(
 export async function demoGenerateAiRoadmap(
   profile: StudentProfile,
   timeframe: '3-Month' | '6-Month' | '12-Month',
-  completedMilestones: string[]
+  completedMilestones: string[],
+  level: 'Beginner' | 'Intermediate' | 'Advanced' = 'Intermediate'
 ): Promise<{
   grounding: AiGroundingMeta;
   milestones: RoadmapMilestone[];
@@ -231,21 +232,28 @@ export async function demoGenerateAiRoadmap(
     {
       id: `demo-ms-1-${timeframe}`,
       weekRange: span[0],
-      title: `Core Foundations for ${profile.careerGoal}`,
+      title: `Core Foundations (${level}) for ${profile.careerGoal}`,
       focusArea: 'Foundations & Diagnostics',
       deliverable: 'Complete skill diagnostic quiz and log top 2 missing skills',
       definitionOfDone: 'Score >= 75% on 1 skill verification quiz.',
       expectedOutcome: 'Verified mastery baseline.',
+      resources: [
+        { title: `${level} ${profile.careerGoal} Diagnostic Guide`, type: 'Docs' },
+        { title: 'Interactive Skill Verification Quiz', type: 'Practice' },
+      ],
       completed: doneSet.has(`Core Foundations for ${profile.careerGoal}`),
     },
     {
       id: `demo-ms-2-${timeframe}`,
       weekRange: span[1],
-      title: ai ? 'Build Evaluated RAG Retrieval Pipeline' : 'Build Tested REST API & SQL Data Layer',
+      title: ai ? `Build Evaluated RAG Retrieval Pipeline (${level})` : `Build Tested REST API & SQL Data Layer (${level})`,
       focusArea: 'Core Engineering',
       deliverable: 'Working prototype with benchmark report',
       definitionOfDone: 'Automated evaluation script passing in GitHub repo.',
       expectedOutcome: 'Concrete systems proof for interviews.',
+      resources: [
+        { title: ai ? 'Structured RAG Evaluation Patterns' : 'API Contracts & Integration Testing', type: 'Course' },
+      ],
       completed: false,
     },
     {
@@ -479,15 +487,21 @@ export async function demoGenerateSkillQuiz(
 
 export async function demoGenerateAiProjects(
   profile: StudentProfile,
-  focusArea?: string
+  focusArea?: string,
+  difficulty: 'All' | 'Beginner' | 'Intermediate' | 'Advanced' = 'All'
 ): Promise<{
   grounding: AiGroundingMeta;
   projects: Array<{
     title: string;
+    difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+    problemStatement: string;
     description: string;
     techStack: string[];
+    skillsGained: string[];
+    expectedOutcome: string;
     roadmapSteps: string[];
     acceptanceCriteria: string[];
+    githubDocSuggestions: string[];
     impactPitch: string;
   }>;
   isDemoResult: true;
@@ -495,53 +509,99 @@ export async function demoGenerateAiProjects(
   await demoDelay();
   const ai = isAiFocus(profile);
   const theme = focusArea?.trim() || (ai ? 'AI Evaluation & Retrieval' : 'Full-Stack Reliability');
+  const pool = [
+    {
+      title: ai ? `Starter Prompt & Dataset Evaluator (${theme})` : `REST Notes & Schema Validation API (${theme})`,
+      difficulty: 'Beginner' as const,
+      problemStatement: 'Beginners often build scripts without repeatable pass/fail assertions across edge cases.',
+      description: 'Focused starter repository with schema validation, clean CLI/UI controls, and automated unit checks.',
+      techStack: ai ? ['Python', 'TypeScript', 'JSON Schema'] : ['TypeScript', 'Express', 'Vitest'],
+      skillsGained: ['Input Validation', 'Unit Testing', 'Git Workflow'],
+      expectedOutcome: 'A clean 1-week repository with 10+ automated tests and clear setup instructions.',
+      roadmapSteps: [
+        'Initialize typed project structure & validation schema',
+        'Build core API/CLI handler with clean error messages',
+        'Write 10 unit tests covering edge cases',
+        'Document setup & sample outputs in README',
+      ],
+      acceptanceCriteria: [
+        '100% of core validation rules covered by Vitest/pytest',
+        'One-command setup & test execution documented in README',
+        'Zero unhandled exceptions on invalid inputs',
+      ],
+      githubDocSuggestions: [
+        'Add a Quick Start section with sample input/output payloads.',
+        'Include test command screenshot or CI badge.',
+      ],
+      impactPitch: 'Clean foundational engineering repo ideal for first technical screens.',
+    },
+    {
+      title: ai ? `Benchmark-Driven RAG Doc Assistant (${theme})` : `Observability-First API Gateway (${theme})`,
+      difficulty: 'Intermediate' as const,
+      problemStatement: 'Unverified assistants and APIs fail silently in production without latency and accuracy telemetry.',
+      description: ai
+        ? 'Indexes technical docs, returns inline passage citations, and scores recall/latency across a 50-question golden dataset.'
+        : 'Type-safe REST gateway with rate limiting, structured request tracing, and automated Vitest contract tests.',
+      techStack: ai ? ['Python', 'TypeScript', 'React', 'Vector Search'] : ['TypeScript', 'Express', 'React', 'Docker'],
+      skillsGained: ai ? ['Citation Grounding', 'Vector Search', 'Regression Evaluation'] : ['Rate Limiting', 'API Contracts', 'Docker'],
+      expectedOutcome: 'Live deployed portfolio centerpiece with a measured benchmark table in GitHub README.',
+      roadmapSteps: [
+        'Define schema and build ingestion/API endpoint',
+        'Create 30-case golden evaluation dataset',
+        'Build dashboard comparing latency & accuracy metrics',
+        'Deploy live demo and write architecture README',
+      ],
+      acceptanceCriteria: [
+        'P95 latency under 2.2 seconds on sample workload',
+        'Automated test & evaluation script runs with one command',
+        'Public GitHub repo with architecture diagram',
+      ],
+      githubDocSuggestions: [
+        'Include an architecture flow diagram at top of README.',
+        'Add a Benchmarks table showing latency & precision before/after tuning.',
+      ],
+      impactPitch: 'Demonstrates measurable engineering rigor rather than an unverified toy wrapper.',
+    },
+    {
+      title: ai ? `Multi-Step Agent Evaluation Harness (${theme})` : `Distributed Job Queue & Replay Console (${theme})`,
+      difficulty: 'Advanced' as const,
+      problemStatement: 'Production workflows require deterministic retries, failure recovery, and regression gates at scale.',
+      description: ai
+        ? 'Fault-tolerant multi-step workflow engine with trace replay, latency histograms, and automated regression gating.'
+        : 'Worker queue with exponential backoff, dead-letter inspection UI, and load-tested throughput metrics.',
+      techStack: ai ? ['TypeScript', 'Python', 'Vector DB', 'Docker'] : ['TypeScript', 'PostgreSQL', 'Docker', 'Vitest'],
+      skillsGained: ['Distributed Reliability', 'Observability', 'Load Benchmarking'],
+      expectedOutcome: 'Senior-caliber architecture repo demonstrating fault tolerance and load metrics.',
+      roadmapSteps: [
+        'Design idempotent job/trace state machine',
+        'Implement retry, timeout, and dead-letter recovery logic',
+        'Run synthetic stress benchmark & record P99 latency',
+        'Publish architecture tradeoff writeup & live demo',
+      ],
+      acceptanceCriteria: [
+        'Handles simulated transient failures with zero data loss',
+        'Includes reproducible load-test script & P95/P99 numbers',
+        'Containerized single-command startup',
+      ],
+      githubDocSuggestions: [
+        'Write a System Design & Tradeoffs section explaining retry guarantees.',
+        'Include P95/P99 latency benchmark logs.',
+      ],
+      impactPitch: 'Signals systems depth for competitive software and AI infrastructure internships.',
+    },
+  ];
+
+  const projects = difficulty === 'All' ? pool : pool.filter((p) => p.difficulty === difficulty);
+
   return {
     grounding: {
-      dataUsed: ['Demo Profile Goal', `Focus: ${theme}`],
+      dataUsed: ['Demo Profile Goal', `Focus: ${theme}`, `Difficulty: ${difficulty}`],
       whySelected: 'Sample project blueprints designed to generate verifiable GitHub proof.',
-      estimatedTime: '2–3 weeks part-time',
+      estimatedTime: '1–3 weeks part-time',
       expectedImpact: '+7 to +10 Readiness Score when shipped',
       completionCriteria: 'Add 1 project to portfolio and complete its GitHub checklist.',
     },
-    projects: [
-      {
-        title: ai ? `Benchmark-Driven RAG Doc Assistant (${theme})` : `Observability-First API Gateway (${theme})`,
-        description: ai
-          ? 'Indexes technical docs, returns inline passage citations, and scores recall/latency across a 50-question golden dataset.'
-          : 'Type-safe REST gateway with rate limiting, structured request tracing, and automated Vitest contract tests.',
-        techStack: ai ? ['Python', 'TypeScript', 'React', 'Vector Search'] : ['TypeScript', 'Express', 'React', 'Docker'],
-        roadmapSteps: [
-          'Define schema and build ingestion/API endpoint',
-          'Create 30-case golden evaluation dataset',
-          'Build dashboard comparing latency & accuracy metrics',
-          'Deploy live demo and write architecture README',
-        ],
-        acceptanceCriteria: [
-          'P95 latency under 2.2 seconds on sample workload',
-          'Automated test & evaluation script runs with one command',
-          'Public GitHub repo with architecture diagram',
-        ],
-        impactPitch: 'Demonstrates measurable engineering rigor rather than an unverified toy wrapper.',
-      },
-      {
-        title: 'Automated Portfolio & PR Quality Checker',
-        description:
-          'CLI + web report tool that inspects repository READMEs, test coverage, and TypeScript types to score internship readiness.',
-        techStack: ['TypeScript', 'Node.js', 'GitHub REST API', 'Vitest'],
-        roadmapSteps: [
-          'Parse repository metadata and test configs',
-          'Implement transparent 4-category scoring rubric',
-          'Render shareable Markdown summary export',
-          'Publish package with unit test suite',
-        ],
-        acceptanceCriteria: [
-          'Analyzes a repository in under 4 seconds',
-          'Exports deterministic Markdown & JSON reports',
-          'Includes 10+ unit tests for scoring edge cases',
-        ],
-        impactPitch: 'Proves developer-tooling craft and clean static analysis.',
-      },
-    ],
+    projects: projects.length > 0 ? projects : pool,
     isDemoResult: true,
   };
 }
@@ -601,6 +661,57 @@ export async function demoReviewProjectProof(
   };
 }
 
+export function inspectResumeStructureLocal(rawText: string): {
+  extractedSections: NonNullable<IdentityAuditResult['extractedSections']>;
+  missingSections: string[];
+  formattingChecklist: NonNullable<IdentityAuditResult['formattingChecklist']>;
+} {
+  const text = rawText.trim();
+  const lower = text.toLowerCase();
+  const extractedSections = {
+    contact: /(@|\+\d|\(\d{3}\)|\d{3}[-.\s]\d{3}[-.\s]\d{4})/.test(text),
+    education: /(university|college|institute|b\.tech|b\.e\.|b\.sc|m\.tech|bachelor|master|cgpa|gpa|education)/.test(lower),
+    skills: /(skills|python|typescript|javascript|react|sql|java|c\+\+|pytorch|node|git)/.test(lower),
+    projects: /(project|built|engineered|developed|architected|implemented|deployed)/.test(lower),
+    experience: /(experience|intern|internship|teaching assistant|research|volunteer|hackathon|led)/.test(lower),
+    links: /(github\.com|linkedin\.com|https?:\/\/|portfolio)/.test(lower),
+  };
+
+  const missingSections: string[] = [];
+  if (!extractedSections.contact) missingSections.push('Contact Details (email / phone)');
+  if (!extractedSections.education) missingSections.push('Education & Degree Details');
+  if (!extractedSections.skills) missingSections.push('Technical Skills Section');
+  if (!extractedSections.projects) missingSections.push('Projects with Engineering Impact');
+  if (!extractedSections.experience) missingSections.push('Experience / Internships / Activities');
+  if (!extractedSections.links) missingSections.push('GitHub / LinkedIn Links');
+
+  const wordCount = text ? text.split(/\s+/).length : 0;
+  const hasMetrics = /\d+%|\d+x|\d+\+|\d+\s*(ms|s|users|pdfs|queries|requests)/i.test(text);
+  const formattingChecklist = [
+    {
+      item: 'Readable ATS length (150–750 words ideal for 1-page resume)',
+      passed: wordCount >= 100 && wordCount <= 900,
+      tip: wordCount < 100 ? 'Expand project & technical bullet detail.' : wordCount > 900 ? 'Trim to 1 concise page for early-career roles.' : 'Good concise density.',
+    },
+    {
+      item: 'Quantified outcomes & engineering metrics detected',
+      passed: hasMetrics,
+      tip: hasMetrics ? 'Numeric impact metrics detected.' : 'Add latency, accuracy, user, or scale numbers to bullets.',
+    },
+    {
+      item: 'Core resume sections present (Education, Skills, Projects)',
+      passed: extractedSections.education && extractedSections.skills && extractedSections.projects,
+      tip: 'Use standard headings so ATS parsers map sections reliably.',
+    },
+    {
+      item: 'Portfolio links (GitHub / LinkedIn) included',
+      passed: extractedSections.links,
+      tip: extractedSections.links ? 'External proof links detected.' : 'Add clickable GitHub and LinkedIn URLs.',
+    },
+  ];
+  return { extractedSections, missingSections, formattingChecklist };
+}
+
 export async function demoRunIdentityAudit(
   profile: StudentProfile,
   resumeText: string,
@@ -614,6 +725,7 @@ export async function demoRunIdentityAudit(
   const hasGh = Boolean(githubHandle.trim());
   const hasJd = Boolean(jobDescription && jobDescription.trim().length > 20);
   const score = Math.min(92, (hasResume ? 68 : 48) + (hasGh ? 12 : 4) + (hasJd ? 4 : 0));
+  const structure = inspectResumeStructureLocal(resumeText);
   const firstOriginalBullet =
     resumeText
       .split('\n')
@@ -626,8 +738,11 @@ export async function demoRunIdentityAudit(
     atsScoreExplanation: hasResume
       ? `Sample ATS check for ${track}: strong base skills detected; adding quantified latency/precision metrics and deployment keywords raises match rate.`
       : `Sample ATS check for ${track}: short resume text limits keyword density—expand project bullets with tech stack and measurable outcomes.`,
+    scoreDisclaimer:
+      'Estimated CareerOS resume compatibility indicator based on keyword and structure checks — not an official employer ATS score.',
     atsFeedback: 'Sample audit complete. Review each suggested diff explicitly before applying to your draft.',
     missingKeywords: ['Evaluation Harness', 'CI/CD', 'Latency Benchmarks', 'TypeScript', 'API Design'],
+    ...structure,
     weakBullets: [
       firstOriginalBullet,
       'Worked on backend and frontend tasks for student project.',
@@ -710,30 +825,43 @@ export async function demoTailorApplicationMaterials(
 export async function demoGenerateInterviewQuestions(
   profile: StudentProfile,
   targetRole: string,
-  company: string
+  company: string,
+  focusCategory: 'Mix' | 'Technical' | 'HR' | 'Role-Specific' | 'Coding' = 'Mix'
 ): Promise<{ questions: InterviewQuestion[]; isDemoResult: true }> {
   await demoDelay();
+  const allQuestions: InterviewQuestion[] = [
+    {
+      id: 'demo-q1',
+      type: 'Role-Specific',
+      question: `Walk me through the architecture of your main ${profile.careerGoal} project and one tradeoff you made for ${company}.`,
+      focusHint: 'Explain constraints, latency/accuracy metrics, and what you would improve next.',
+    },
+    {
+      id: 'demo-q2',
+      type: 'Technical',
+      question: `How do you validate that a change in your ${profile.technicalSkills[0] || 'codebase'} didn't introduce regressions?`,
+      focusHint: 'Mention automated tests, benchmarks, and edge-case assertions.',
+    },
+    {
+      id: 'demo-q3',
+      type: 'Coding',
+      question: `Write or explain an O(n) / O(n log n) algorithm to deduplicate streaming log events by key while preserving latest timestamp for ${targetRole} telemetry.`,
+      focusHint: 'Walk through hash map state, space complexity, and edge cases.',
+    },
+    {
+      id: 'demo-q4',
+      type: 'HR',
+      question: `Tell me about a time you got stuck debugging an unfamiliar issue or team disagreement while preparing for ${targetRole} work.`,
+      focusHint: 'Use STAR structure: Situation, Task, Action, and measurable Result.',
+    },
+  ];
+  const filtered =
+    focusCategory === 'Mix'
+      ? allQuestions
+      : allQuestions.filter((q) => q.type === focusCategory);
+
   return {
-    questions: [
-      {
-        id: 'demo-q1',
-        type: 'Project Deep-Dive',
-        question: `Walk me through the architecture of your main ${profile.careerGoal} project and one tradeoff you made for ${company}.`,
-        focusHint: 'Explain constraints, latency/accuracy metrics, and what you would improve next.',
-      },
-      {
-        id: 'demo-q2',
-        type: 'Technical',
-        question: `How do you validate that a change in your ${profile.technicalSkills[0] || 'codebase'} didn't introduce regressions?`,
-        focusHint: 'Mention automated tests, benchmarks, and edge-case assertions.',
-      },
-      {
-        id: 'demo-q3',
-        type: 'Behavioral',
-        question: `Tell me about a time you got stuck debugging an unfamiliar issue while preparing for ${targetRole} work.`,
-        focusHint: 'Use STAR structure: Situation, Task, Action, and measurable Result.',
-      },
-    ],
+    questions: filtered.length > 0 ? filtered : allQuestions,
     isDemoResult: true,
   };
 }

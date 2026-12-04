@@ -214,6 +214,11 @@ export interface StudentProfile {
   academicYear: AcademicYear;
   graduationTimeline?: string;
   technicalSkills: string[];
+  nonTechnicalSkills?: string[];
+  certifications?: string[];
+  academicPerformance?: string;
+  placementTimeline?: string;
+  themePreference?: 'dark' | 'light';
   skillConfidence?: Record<string, number>;
   interests: string[];
   careerGoal: string;
@@ -243,6 +248,37 @@ export interface StudentProfile {
   updatedAt?: unknown;
 }
 
+export interface CareerRankMeta {
+  overallScore: number;
+  targetScore: number;
+  rankLevel: 'Foundation Builder' | 'Skill Accelerator' | 'Interview Contender' | 'Placement-Ready';
+  rankSummary: string;
+  disclaimer: string;
+  subScores: {
+    technicalSkills: number;
+    problemSolving: number;
+    projectExperience: number;
+    communication: number;
+    resume: number;
+    interviewPrep: number;
+  };
+  strengths: string[];
+  weaknesses: string[];
+  improvements: string[];
+}
+
+export interface WeeklyChallenge {
+  id: string;
+  title: string;
+  description: string;
+  current: number;
+  target: number;
+  unit: string;
+  xpReward: number;
+  targetModule: ModuleKey;
+  completed: boolean;
+}
+
 export interface RoadmapMilestone {
   id: string;
   weekRange: string;
@@ -251,6 +287,7 @@ export interface RoadmapMilestone {
   deliverable: string;
   definitionOfDone?: string;
   expectedOutcome?: string;
+  resources?: Array<{ title: string; type: 'Course' | 'Docs' | 'Practice'; url?: string }>;
   completed: boolean;
 }
 
@@ -338,8 +375,12 @@ export interface ProjectDoc {
   userId: string;
   title: string;
   description: string;
+  problemStatement?: string;
   careerPurpose?: string;
   skillsDemonstrated?: string[];
+  skillsGained?: string[];
+  expectedOutcome?: string;
+  githubDocSuggestions?: string[];
   difficulty?: ExperienceLevel;
   estimatedTimeline?: string;
   techStack: string[];
@@ -496,8 +537,19 @@ export interface QuizQuestion {
 export interface IdentityAuditResult {
   atsScore: number;
   atsScoreExplanation?: string;
+  scoreDisclaimer?: string;
   atsFeedback: string;
   missingKeywords: string[];
+  extractedSections?: {
+    contact: boolean;
+    education: boolean;
+    skills: boolean;
+    projects: boolean;
+    experience: boolean;
+    links: boolean;
+  };
+  missingSections?: string[];
+  formattingChecklist?: Array<{ item: string; passed: boolean; tip: string }>;
   weakBullets?: string[];
   improvedBullets: string[];
   bulletDiffs?: ResumeBulletDiff[];
@@ -512,7 +564,7 @@ export interface IdentityAuditResult {
 
 export interface InterviewQuestion {
   id: string;
-  type: 'Technical' | 'Behavioral' | 'Project Deep-Dive';
+  type: 'Technical' | 'HR' | 'Role-Specific' | 'Coding' | 'Behavioral' | 'Project Deep-Dive';
   question: string;
   focusHint: string;
 }

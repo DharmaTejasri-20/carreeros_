@@ -18,15 +18,19 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  Trophy,
   Undo2,
   X,
+  Zap,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import {
   buildDefaultCareerDiagnosis,
   computeCareerMilestones,
+  computeCareerRankMeta,
   computeReadinessDimensionsV2,
   computeReadinessScoreBreakdown,
+  computeWeeklyChallenges,
   READINESS_CATEGORY_EXPLANATIONS,
 } from '../lib/demoSeed';
 import { generateAiRoadmap } from '../lib/api';
@@ -167,6 +171,20 @@ export function DashboardHome() {
     projects,
     applications,
   });
+  const rankMeta = computeCareerRankMeta({
+    profile,
+    skills,
+    roadmaps,
+    projects,
+    applications,
+  });
+  const weeklyChallenges = computeWeeklyChallenges({
+    profile,
+    skills,
+    projects,
+    applications,
+    roadmaps,
+  });
   const achievedMilestonesCount = careerMilestones.filter((m) => m.achieved).length;
   const diagnosis = profile.careerDiagnosis || buildDefaultCareerDiagnosis(profile);
 
@@ -272,15 +290,17 @@ export function DashboardHome() {
       {/* Header Context */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs sm:text-sm text-blue-400 font-medium">
+          <p className="text-xs sm:text-sm text-blue-600 dark:text-blue-400 font-medium">
             Target Role: {profile.careerGoal} · {profile.goalType || 'Internship'} ·{' '}
             {profile.weeklyLearningHours ?? 10} hrs/week · {profile.learningStyle || 'Hands-on Projects'}
           </p>
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-white tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
             {profile.name}&apos;s Career Execution Hub
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             {profile.college} · {profile.degree} {profile.branch} ({profile.academicYear})
+            {profile.academicPerformance ? ` · ${profile.academicPerformance}` : ''}
+            {profile.placementTimeline ? ` · ${profile.placementTimeline}` : ''}
           </p>
         </div>
 
@@ -289,7 +309,7 @@ export function DashboardHome() {
             type="button"
             onClick={() => setShowDiagnosis((v) => !v)}
             aria-expanded={showDiagnosis}
-            className="px-3.5 py-2 rounded-lg border border-slate-700 hover:border-blue-500/50 bg-slate-900/70 text-xs font-medium text-slate-200 transition-colors"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-blue-500/50 bg-white dark:bg-slate-900/70 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
           >
             Career Diagnosis
           </button>
@@ -298,7 +318,7 @@ export function DashboardHome() {
               type="button"
               onClick={() => setShow7Days((v) => !v)}
               aria-expanded={show7Days}
-              className="px-3.5 py-2 rounded-lg border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-xs font-semibold text-blue-200 transition-colors tabular-nums"
+              className="px-3.5 py-2 rounded-lg border border-blue-500/40 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-xs font-semibold text-blue-700 dark:text-blue-200 transition-colors tabular-nums"
             >
               First 7 Days ({first7DoneCount}/{first7Days.length})
             </button>
@@ -306,7 +326,7 @@ export function DashboardHome() {
           <button
             type="button"
             onClick={() => setActiveModule('profile')}
-            className="px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200 transition-colors"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
           >
             Edit Career Goal
           </button>
@@ -317,11 +337,11 @@ export function DashboardHome() {
       {profile.lastActiveSession && (
         <div className="cos-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0 text-xs">
-            <Play className="w-4 h-4 text-blue-400 shrink-0" aria-hidden="true" />
-            <span className="text-slate-400 shrink-0">Continue where you left off:</span>
-            <span className="text-white font-medium truncate">{profile.lastActiveSession.label}</span>
+            <Play className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+            <span className="text-slate-500 dark:text-slate-400 shrink-0">Continue where you left off:</span>
+            <span className="text-slate-900 dark:text-white font-medium truncate">{profile.lastActiveSession.label}</span>
             {profile.lastActiveSession.detail && (
-              <span className="hidden sm:inline text-slate-400 truncate">
+              <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
                 — {profile.lastActiveSession.detail}
               </span>
             )}
@@ -329,7 +349,7 @@ export function DashboardHome() {
           <button
             type="button"
             onClick={() => setActiveModule(profile.lastActiveSession!.module)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-400 hover:text-blue-300 shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
           >
             Resume Session
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1024,6 +1044,168 @@ export function DashboardHome() {
           </div>
         </section>
       )}
+
+      {/* AI CAREER READINESS RANK + WEEKLY CHALLENGES */}
+      <section aria-label="Career readiness rank and weekly challenges" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Career Readiness Rank Card */}
+        <div className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-medium text-blue-600 dark:text-blue-400">
+                <Trophy className="w-4 h-4" aria-hidden="true" />
+                <span>AI Career Readiness Rank</span>
+              </div>
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
+                {rankMeta.rankLevel}
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{rankMeta.rankSummary}</p>
+            </div>
+            <div className="text-right shrink-0">
+              <span className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-300 tabular-nums">
+                {rankMeta.overallScore}
+              </span>
+              <span className="font-mono text-xs text-slate-500 dark:text-slate-400"> / 100</span>
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                Target: {rankMeta.targetScore}/100
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {(
+              [
+                { label: 'Technical Skills', score: rankMeta.subScores.technicalSkills },
+                { label: 'Problem-Solving', score: rankMeta.subScores.problemSolving },
+                { label: 'Project Experience', score: rankMeta.subScores.projectExperience },
+                { label: 'Communication', score: rankMeta.subScores.communication },
+                { label: 'Resume Compatibility', score: rankMeta.subScores.resume },
+                { label: 'Interview Prep', score: rankMeta.subScores.interviewPrep },
+              ] as const
+            ).map((sub) => (
+              <div key={sub.label} className="cos-inset rounded-lg p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-800 dark:text-slate-200">{sub.label}</span>
+                  <span className="font-mono font-semibold text-blue-600 dark:text-blue-300 tabular-nums">
+                    {sub.score}/100
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      sub.score >= 70
+                        ? 'bg-emerald-500'
+                        : sub.score >= 45
+                          ? 'bg-blue-500'
+                          : 'bg-amber-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(4, sub.score))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+            <div className="cos-inset rounded-lg p-3 space-y-1">
+              <span className="font-semibold text-emerald-600 dark:text-emerald-300 block">
+                Top Strengths
+              </span>
+              {rankMeta.strengths.map((s) => (
+                <p key={s} className="text-slate-700 dark:text-slate-200">
+                  · {s}
+                </p>
+              ))}
+            </div>
+            <div className="cos-inset rounded-lg p-3 space-y-1">
+              <span className="font-semibold text-amber-600 dark:text-amber-300 block">
+                Priority Gaps &amp; Next Gains
+              </span>
+              {rankMeta.weaknesses.map((w) => (
+                <p key={w} className="text-slate-700 dark:text-slate-200">
+                  · {w}
+                </p>
+              ))}
+              {rankMeta.improvements[0] && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  Next: {rankMeta.improvements[0]}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800/80">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{rankMeta.disclaimer}</span>
+          </p>
+        </div>
+
+        {/* Weekly Challenges Card */}
+        <div className="lg:col-span-5 glass-surface rounded-xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-medium text-violet-600 dark:text-violet-400">
+                <Zap className="w-4 h-4" aria-hidden="true" />
+                <span>Weekly Challenges</span>
+              </div>
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white mt-0.5">
+                Verified Sprint Goals
+              </h2>
+            </div>
+            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {weeklyChallenges.filter((c) => c.completed).length}/{weeklyChallenges.length} done
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {weeklyChallenges.map((ch) => {
+              const pct = Math.min(100, Math.round((ch.current / Math.max(1, ch.target)) * 100));
+              return (
+                <div key={ch.id} className="cos-inset rounded-xl p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-white">{ch.title}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        {ch.description}
+                      </p>
+                    </div>
+                    <span
+                      className={`font-mono text-[11px] px-2 py-0.5 rounded shrink-0 tabular-nums ${
+                        ch.completed
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30'
+                      }`}
+                    >
+                      +{ch.xpReward} XP
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        ch.completed ? 'bg-emerald-500' : 'bg-violet-500'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                      {ch.current}/{ch.target} {ch.unit}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule(ch.targetModule)}
+                      className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      {ch.completed ? 'Review →' : 'Advance →'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* 3. NEXT ROADMAP MILESTONE + 4. TOP SKILL GAP + 5. PROOF OF WORK */}
       <section aria-label="Core career pillars" className="grid grid-cols-1 lg:grid-cols-3 gap-6">

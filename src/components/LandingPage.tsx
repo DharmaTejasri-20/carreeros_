@@ -10,13 +10,17 @@ import {
   FolderGit2,
   GraduationCap,
   Map,
+  Moon,
   ShieldCheck,
+  Sun,
   Trophy,
 } from 'lucide-react';
 
 interface LandingPageProps {
   onGetStarted: () => void;
   onStartDemo: () => void;
+  theme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
 }
 
 interface RolePreview {
@@ -156,13 +160,18 @@ const COMPARISON_ROWS = [
   },
 ];
 
-export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
+export function LandingPage({
+  onGetStarted,
+  onStartDemo,
+  theme = 'dark',
+  onToggleTheme,
+}: LandingPageProps) {
   const [selectedPreviewId, setSelectedPreviewId] = useState('ai');
   const activePreview =
     PREVIEW_ROLES.find((r) => r.id === selectedPreviewId) || PREVIEW_ROLES[0];
 
   return (
-    <div className="min-h-screen bg-[#080D1A] text-slate-100">
+    <div className="min-h-screen bg-[var(--cos-bg-canvas)] text-[var(--cos-text-primary)] transition-colors duration-200">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-sm focus:font-medium"
@@ -171,32 +180,46 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
       </a>
 
       {/* Top Bar Contract: 3 clean zones */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#080D1A]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-[#080D1A]/90 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
+            className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded"
           >
             CareerOS
           </a>
 
-          <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
-            <a href="#outcomes" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+          <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+            <a href="#outcomes" className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Outcomes &amp; Modules
             </a>
-            <a href="#why-careeros" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#why-careeros" className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Why CareerOS
             </a>
-            <a href="#trust" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#trust" className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Trust &amp; Transparency
             </a>
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:border-blue-500/50 transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                ) : (
+                  <Moon className="w-4 h-4 text-slate-700" aria-hidden="true" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onStartDemo}
-              className="hidden sm:inline-flex px-3.5 py-2 rounded-lg border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
             >
               Try Interactive Demo
             </button>
@@ -216,16 +239,16 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
         <section id="top" className="max-w-7xl mx-auto px-6 pt-14 pb-16 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <p className="text-sm font-medium text-blue-400 tracking-wide">
+              <p className="text-sm font-medium text-blue-600 dark:text-blue-400 tracking-wide">
                 Personal AI Career Execution System for College Students
               </p>
               <h1
-                className="font-display font-bold tracking-tight text-white leading-[1.08]"
+                className="font-display font-bold tracking-tight text-slate-900 dark:text-white leading-[1.08]"
                 style={{ fontSize: 'clamp(2.2rem, 3.8vw, 3.5rem)', textWrap: 'balance' }}
               >
                 Turn your target career into a personalized weekly plan, visible proof of skill, and job-ready confidence.
               </h1>
-              <p className="text-base md:text-lg text-slate-300 leading-relaxed max-w-xl">
+              <p className="text-base md:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
                 Connect your degree, current skills, missing gaps, portfolio builds, ATS resume audit, and mock interview practice in one shared workspace—so every study hour moves you closer to an internship or offer.
               </p>
 
@@ -241,13 +264,13 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
                 <button
                   type="button"
                   onClick={onStartDemo}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-slate-700 hover:border-blue-500/60 bg-slate-900/70 text-sm font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-blue-500/60 bg-white dark:bg-slate-900/70 text-sm font-medium text-slate-800 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
                 >
                   Try Interactive Demo
                 </button>
               </div>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Takes under 3 minutes to set up · Sample demo workspace available with zero sign-in required.
               </p>
             </div>
@@ -288,7 +311,7 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
                   </div>
                 </div>
 
-                <div className="glass-surface rounded-xl p-5 space-y-4">
+                <div className="rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-5 space-y-4">
                   <div>
                     <span className="text-xs text-slate-400 block">1. Target Goal</span>
                     <p className="font-display text-lg font-semibold text-white mt-0.5">
@@ -339,30 +362,30 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
         </section>
 
         {/* How CareerOS Differs from a Generic Chatbot */}
-        <section id="why-careeros" className="border-t border-slate-800/80 py-16 bg-[#0A1020]">
+        <section id="why-careeros" className="border-t border-slate-200 dark:border-slate-800/80 py-16 bg-slate-100/70 dark:bg-[#0A1020]">
           <div className="max-w-7xl mx-auto px-6 space-y-8">
             <div className="max-w-2xl space-y-2">
-              <p className="text-sm font-medium text-blue-400">Why CareerOS</p>
-              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
+              <p className="text-sm font-medium text-blue-600 dark:text-blue-400">Why CareerOS</p>
+              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-white" style={{ textWrap: 'balance' }}>
                 A structured career operating system—not another generic AI chat box.
               </h2>
             </div>
 
             <div className="glass-surface rounded-2xl overflow-hidden">
-              <div className="grid grid-cols-1 md:grid-cols-12 border-b border-slate-800 bg-slate-900/60 px-5 py-3 text-xs font-semibold text-slate-300">
+              <div className="grid grid-cols-1 md:grid-cols-12 border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/60 px-5 py-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <div className="md:col-span-3">Dimension</div>
-                <div className="md:col-span-4 text-slate-400">Generic AI Chatbot</div>
-                <div className="md:col-span-5 text-blue-300">CareerOS Execution System</div>
+                <div className="md:col-span-4 text-slate-500 dark:text-slate-400">Generic AI Chatbot</div>
+                <div className="md:col-span-5 text-blue-600 dark:text-blue-300">CareerOS Execution System</div>
               </div>
               {COMPARISON_ROWS.map((row) => (
                 <div
                   key={row.dimension}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-3 px-5 py-4 border-b last:border-b-0 border-slate-800/70 text-sm"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-3 px-5 py-4 border-b last:border-b-0 border-slate-200 dark:border-slate-800/70 text-sm"
                 >
-                  <div className="md:col-span-3 font-medium text-white">{row.dimension}</div>
-                  <div className="md:col-span-4 text-slate-400">{row.chatbot}</div>
-                  <div className="md:col-span-5 text-slate-100 flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="md:col-span-3 font-medium text-slate-900 dark:text-white">{row.dimension}</div>
+                  <div className="md:col-span-4 text-slate-600 dark:text-slate-400">{row.chatbot}</div>
+                  <div className="md:col-span-5 text-slate-800 dark:text-slate-100 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{row.careeros}</span>
                   </div>
                 </div>
@@ -372,11 +395,11 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
         </section>
 
         {/* 8 Modules Grouped into 4 Clear Outcomes */}
-        <section id="outcomes" className="border-t border-slate-800/80 py-16">
+        <section id="outcomes" className="border-t border-slate-200 dark:border-slate-800/80 py-16">
           <div className="max-w-7xl mx-auto px-6 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-sm font-medium text-violet-400">Eight Integrated Modules</p>
-              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white" style={{ textWrap: 'balance' }}>
+              <p className="text-sm font-medium text-violet-600 dark:text-violet-400">Eight Integrated Modules</p>
+              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-white" style={{ textWrap: 'balance' }}>
                 Four execution stages built around your shared Career DNA.
               </h2>
             </div>
@@ -385,11 +408,11 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
               {OUTCOME_PILLARS.map((pillar) => (
                 <div key={pillar.step} className="glass-surface rounded-2xl p-6 space-y-5">
                   <div className="space-y-1">
-                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                       Outcome {pillar.step}
                     </span>
-                    <h3 className="font-display text-xl font-bold text-white">{pillar.outcome}</h3>
-                    <p className="text-sm text-slate-300">{pillar.summary}</p>
+                    <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">{pillar.outcome}</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{pillar.summary}</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -398,15 +421,15 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
                       return (
                         <div
                           key={mod.num}
-                          className="rounded-xl bg-slate-950/60 border border-slate-800/90 p-4 space-y-2"
+                          className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/90 p-4 space-y-2"
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-mono text-blue-400 font-medium tabular-nums">
+                            <span className="font-mono text-blue-600 dark:text-blue-400 font-medium tabular-nums">
                               {mod.num} · {mod.name}
                             </span>
-                            <Icon className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                            <Icon className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                           </div>
-                          <p className="text-xs text-slate-300 leading-relaxed">{mod.desc}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{mod.desc}</p>
                         </div>
                       );
                     })}
@@ -418,41 +441,41 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
         </section>
 
         {/* Trust & Transparency */}
-        <section id="trust" className="border-t border-slate-800/80 py-16 bg-[#0A1020]">
+        <section id="trust" className="border-t border-slate-200 dark:border-slate-800/80 py-16 bg-slate-100/70 dark:bg-[#0A1020]">
           <div className="max-w-7xl mx-auto px-6 space-y-8">
-            <div className="flex items-center gap-2 text-sm font-medium text-emerald-400">
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>Trust &amp; Transparency</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
               <div className="glass-surface rounded-xl p-5 space-y-2">
-                <h3 className="font-display text-sm font-semibold text-white">Open Readiness Formula</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Open Readiness Formula</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Readiness (0–100) sums verified Skills (30 pts), Roadmap completion (25 pts), Shipped Projects (25 pts), and Identity completeness (20 pts).
                 </p>
               </div>
               <div className="glass-surface rounded-xl p-5 space-y-2">
-                <h3 className="font-display text-sm font-semibold text-white">Transparent AI Grounding</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Transparent AI Grounding</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Every AI output lists which profile signals were used, why an action was chosen, and reminds you to review AI suggestions before applying.
                 </p>
               </div>
               <div className="glass-surface rounded-xl p-5 space-y-2">
-                <h3 className="font-display text-sm font-semibold text-white">Clearly Labeled Demo Data</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Clearly Labeled Demo Data</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Sample internships, hackathons, and starter metrics in Demo Mode are explicitly marked as Demo Data—never disguised as live job feeds.
                 </p>
               </div>
               <div className="glass-surface rounded-xl p-5 space-y-2">
-                <h3 className="font-display text-sm font-semibold text-white">Your Data, Your Account</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Your Data, Your Account</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Authenticated accounts store records strictly per user UID in Cloud Firestore. You can export your resume/profile summary anytime.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Ready to see your personalized First 7 Days plan?
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -467,7 +490,7 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
                 <button
                   type="button"
                   onClick={onStartDemo}
-                  className="px-4 py-2.5 rounded-lg border border-slate-700 hover:border-slate-500 text-sm font-medium text-slate-200 transition-colors"
+                  className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-500 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   Try Interactive Demo
                 </button>
@@ -477,17 +500,17 @@ export function LandingPage({ onGetStarted, onStartDemo }: LandingPageProps) {
         </section>
       </main>
 
-      <footer className="border-t border-slate-800/80 py-10">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
+      <footer className="border-t border-slate-200 dark:border-slate-800/80 py-10">
+        <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-3">
-            <span className="font-display font-bold text-white">CareerOS</span>
+            <span className="font-display font-bold text-slate-900 dark:text-white">CareerOS</span>
             <span aria-hidden="true">·</span>
             <span>Personalized career plans, visible skill proof, job-ready execution.</span>
           </div>
           <div className="flex items-center gap-6">
-            <a href="#outcomes" className="hover:text-white transition-colors">Modules</a>
-            <a href="#trust" className="hover:text-white transition-colors">Transparency</a>
-            <button type="button" onClick={onGetStarted} className="hover:text-white transition-colors">
+            <a href="#outcomes" className="hover:text-slate-900 dark:hover:text-white transition-colors">Modules</a>
+            <a href="#trust" className="hover:text-slate-900 dark:hover:text-white transition-colors">Transparency</a>
+            <button type="button" onClick={onGetStarted} className="hover:text-slate-900 dark:hover:text-white transition-colors">
               Sign In
             </button>
           </div>

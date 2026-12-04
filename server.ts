@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { extractText } from 'unpdf';
 
 dotenv.config();
 
@@ -111,6 +112,8 @@ function formatAiError(err: unknown): { status: number; message: string; code: s
 function summarizeProfile(profile: Record<string, unknown> | undefined): string {
   if (!profile) return 'No student profile provided.';
   const skills = Array.isArray(profile.technicalSkills) ? profile.technicalSkills.join(', ') : '';
+  const softSkills = Array.isArray(profile.nonTechnicalSkills) ? profile.nonTechnicalSkills.join(', ') : '';
+  const certs = Array.isArray(profile.certifications) ? profile.certifications.join(', ') : '';
   const confidence =
     profile.skillConfidence && typeof profile.skillConfidence === 'object'
       ? Object.entries(profile.skillConfidence as Record<string, number>)
@@ -125,6 +128,8 @@ function summarizeProfile(profile: Record<string, unknown> | undefined): string 
     `College: ${String(profile.college || 'University')}`,
     `Degree & Branch: ${String(profile.degree || '')} in ${String(profile.branch || '')}`,
     `Academic Year: ${String(profile.academicYear || '')}${profile.graduationTimeline ? ` (Graduating ${String(profile.graduationTimeline)})` : ''}`,
+    profile.academicPerformance ? `Academic Performance: ${String(profile.academicPerformance)}` : '',
+    profile.placementTimeline ? `Placement Timeline: ${String(profile.placementTimeline)}` : '',
     `Experience Level: ${String(profile.experienceLevel || 'Beginner')}`,
     `Target Career Goal: ${String(profile.careerGoal || 'Software / AI Engineering')}`,
     `Goal Type: ${String(profile.goalType || 'Internship')}`,
@@ -133,6 +138,8 @@ function summarizeProfile(profile: Record<string, unknown> | undefined): string 
     `Preferred Location: ${String(profile.preferredLocation || 'Flexible / Remote')}`,
     `Preferred Learning Style: ${String(profile.learningStyle || 'Hands-on Projects')}`,
     `Current Technical Skills: ${skills || 'None listed yet'}`,
+    softSkills ? `Non-Technical / Communication Skills: ${softSkills}` : '',
+    certs ? `Certifications: ${certs}` : '',
     confidence ? `Self-Rated Confidence: ${confidence}` : '',
     `Interests: ${interests || 'Technology'}`,
     `Existing Projects: ${String(profile.existingProjects || 'None listed')}`,
@@ -141,6 +148,54 @@ function summarizeProfile(profile: Record<string, unknown> | undefined): string 
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+function inspectResumeText(rawText: string) {
+  const text = rawText.trim();
+  const lower = text.toLowerCase();
+  const extractedSections = {
+    contact: /(@|\+\d|\(\d{3}\)|\d{3}[-.\s]\d{3}[-.\s]\d{4})/.test(text),
+    education: /(university|college|institute|b\.tech|b\.e\.|b\.sc|m\.tech|bachelor|master|cgpa|gpa|education)/.test(lower),
+    skills: /(skills|python|typescript|javascript|react|sql|java|c\+\+|pytorch|node|git)/.test(lower),
+    projects: /(project|built|engineered|developed|architected|implemented|deployed)/.test(lower),
+    experience: /(experience|intern|internship|teaching assistant|research|volunteer|hackathon|led)/.test(lower),
+    links: /(github\.com|linkedin\.com|https?:\/\/|portfolio)/.test(lower),
+  };
+
+  const missingSections: string[] = [];
+  if (!extractedSections.contact) missingSections.push('Contact Details (email / phone)');
+  if (!extractedSections.education) missingSections.push('Education & Degree Details');
+  if (!extractedSections.skills) missingSections.push('Technical Skills Section');
+  if (!extractedSections.projects) missingSections.push('Projects with Engineering Impact');
+  if (!extractedSections.experience) missingSections.push('Experience / Internships / Activities');
+  if (!extractedSections.links) missingSections.push('GitHub / LinkedIn Links');
+
+  const wordCount = text ? text.split(/\s+/).length : 0;
+  const hasMetrics = /\d+%|\d+x|\d+\+|\d+\s*(ms|s|users|pdfs|queries|requests)/i.test(text);
+  const formattingChecklist = [
+    {
+      item: 'Readable ATS length (150–750 words ideal for 1-page resume)',
+      passed: wordCount >= 100 && wordCount <= 900,
+      tip: wordCount < 100 ? 'Expand project & technical bullet detail.' : wordCount > 900 ? 'Trim to 1 concise page for early-career roles.' : 'Good concise density.',
+    },
+    {
+      item: 'Quantified outcomes & engineering metrics detected',
+      passed: hasMetrics,
+      tip: hasMetrics ? 'Numeric impact metrics detected.' : 'Add latency, accuracy, user, or scale numbers to bullets.',
+    },
+    {
+      item: 'Core resume sections present (Education, Skills, Projects)',
+      passed: extractedSections.education && extractedSections.skills && extractedSections.projects,
+      tip: 'Use standard headings so ATS parsers map sections reliably.',
+    },
+    {
+      item: 'Portfolio links (GitHub / LinkedIn) included',
+      passed: extractedSections.links,
+      tip: extractedSections.links ? 'External proof links detected.' : 'Add clickable GitHub and LinkedIn URLs.',
+    },
+  ];
+
+  return { extractedSections, missingSections, formattingChecklist };
 }
 
 const groundingSchema = {
@@ -219,6 +274,7 @@ async function generateJson<T>(prompt: string, systemInstruction: string, schema
 }
 
 const app = express();
+app.use('/api/resume/extract', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // Explicit CORS guard (allow same-origin, localhost, Render, Cloud Run, AI Studio, and APP_URL)
@@ -244,6 +300,61 @@ app.get('/api/health', (_req: Request, res: Response) => {
     model: MODEL_ID,
     timestamp: new Date().toISOString(),
   });
+});
+
+// Resume PDF / TXT text extraction + section structure audit
+app.post('/api/resume/extract', async (req: Request, res: Response) => {
+  try {
+    const { filename, base64Data } = req.body as {
+      filename?: string;
+      base64Data?: string;
+    };
+    if (!filename || !base64Data || typeof base64Data !== 'string') {
+      res.status(400).json({ error: 'Resume file name and content are required.' });
+      return;
+    }
+
+    const lowerName = filename.toLowerCase();
+    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.txt') && !lowerName.endsWith('.md')) {
+      res.status(400).json({ error: 'Unsupported resume format. Upload a .pdf, .txt, or .md file.' });
+      return;
+    }
+
+    const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+      res.status(400).json({ error: 'Resume file must be non-empty and under 5 MB.' });
+      return;
+    }
+
+    let extractedText = '';
+    let pageCount = 1;
+
+    if (lowerName.endsWith('.txt') || lowerName.endsWith('.md')) {
+      extractedText = buffer.toString('utf8').trim();
+    } else {
+      const result = await extractText(new Uint8Array(buffer), { mergePages: true });
+      extractedText = typeof result.text === 'string' ? result.text.trim() : '';
+      pageCount = result.totalPages || 1;
+    }
+
+    if (!extractedText) {
+      res.status(400).json({
+        error: 'Could not extract readable text from this PDF. If it is a scanned image PDF, export a text-selectable PDF or paste your resume text.',
+      });
+      return;
+    }
+
+    const structure = inspectResumeText(extractedText.slice(0, 12000));
+    res.json({
+      text: extractedText.slice(0, 6000),
+      pageCount,
+      ...structure,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to extract resume text.';
+    res.status(400).json({ error: `Unable to read resume file: ${msg}` });
+  }
 });
 
 // Onboarding: Personalized First 7 Days execution plan
@@ -443,28 +554,30 @@ Additional student prompt/preferences: ${String(focusPrompt || 'Recommend top ma
 // 02 - ROADMAP: Personalized 3-Month, 6-Month, or 12-Month adaptive roadmap
 app.post('/api/ai/roadmap', async (req: Request, res: Response) => {
   try {
-    const { profile, timeframe, completedMilestones } = req.body as {
+    const { profile, timeframe, completedMilestones, level } = req.body as {
       profile?: Record<string, unknown>;
       timeframe?: string;
       completedMilestones?: string[];
+      level?: string;
     };
     if (!profile) {
       res.status(400).json({ error: 'Student profile is required.' });
       return;
     }
     const tf = timeframe === '3-Month' || timeframe === '12-Month' ? timeframe : '6-Month';
+    const pathLevel = level === 'Beginner' || level === 'Advanced' ? level : 'Intermediate';
     const doneList = Array.isArray(completedMilestones) && completedMilestones.length > 0
       ? `Already completed milestones: ${completedMilestones.join('; ')}`
       : 'No milestones completed yet.';
 
-    const prompt = `Build a personalized ${tf} career roadmap for this student.
+    const prompt = `Build a personalized ${tf} career roadmap calibrated at ${pathLevel} depth for this student.
 ${summarizeProfile(profile)}
 ${doneList}
-Generate 6 structured milestones spanning the ${tf} horizon (each with a clear definitionOfDone and expectedOutcome), 3 high-impact daily tasks for today (each with reason, requiredSkill, expectedOutcome, completionCriteria, targetModule), and 2 adaptive notes.`;
+Generate 6 structured milestones spanning the ${tf} horizon (each with definitionOfDone, expectedOutcome, and 1-2 recommended learning resources), 3 high-impact daily tasks for today (each with reason, requiredSkill, expectedOutcome, completionCriteria, targetModule), and 2 adaptive notes.`;
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Roadmap Architect. Return realistic weekly milestones respecting the student weekly learning hours, with concrete definitions of done and grounded daily actions.',
+      'You are CareerOS Roadmap Architect. Return realistic weekly milestones respecting the student weekly learning hours, with concrete definitions of done, recommended study resources, and grounded daily actions.',
       {
         type: Type.OBJECT,
         properties: {
@@ -481,6 +594,17 @@ Generate 6 structured milestones spanning the ${tf} horizon (each with a clear d
                 deliverable: { type: Type.STRING },
                 definitionOfDone: { type: Type.STRING },
                 expectedOutcome: { type: Type.STRING },
+                resources: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      type: { type: Type.STRING },
+                    },
+                    required: ['title', 'type'],
+                  },
+                },
                 completed: { type: Type.BOOLEAN },
               },
               required: ['id', 'weekRange', 'title', 'focusArea', 'deliverable', 'definitionOfDone', 'expectedOutcome', 'completed'],
@@ -636,22 +760,29 @@ app.post('/api/ai/quiz', async (req: Request, res: Response) => {
 // 04 - BUILD & SHOWCASE: AI Project Idea Generator
 app.post('/api/ai/projects', async (req: Request, res: Response) => {
   try {
-    const { profile, focusArea } = req.body as {
+    const { profile, focusArea, difficulty } = req.body as {
       profile?: Record<string, unknown>;
       focusArea?: string;
+      difficulty?: string;
     };
     if (!profile) {
       res.status(400).json({ error: 'Student profile is required.' });
       return;
     }
 
+    const diffLabel =
+      difficulty === 'Beginner' || difficulty === 'Intermediate' || difficulty === 'Advanced'
+        ? difficulty
+        : 'Beginner, Intermediate, or Advanced mix';
+
     const prompt = `Generate 3 standout, portfolio-worthy engineering project ideas tailored to this student.
 ${summarizeProfile(profile)}
+Target Difficulty: ${diffLabel}
 Focus / theme requested: ${String(focusArea || 'High-impact portfolio projects that bridge current skill gaps')}`;
 
     const result = await generateJson(
       prompt,
-      'You are CareerOS Project Architect. Suggest realistic, resume-differentiating projects (avoid cliché todo apps) with concrete tech stacks, 4-step build roadmaps, and 3 measurable acceptanceCriteria.',
+      'You are CareerOS Project Architect. Suggest realistic, resume-differentiating projects (avoid cliché todo apps) with explicit difficulty (Beginner, Intermediate, or Advanced), problemStatement, techStack, skillsGained, expectedOutcome, 4-step roadmapSteps, 3 measurable acceptanceCriteria, and 3 githubDocSuggestions.',
       {
         type: Type.OBJECT,
         properties: {
@@ -662,13 +793,30 @@ Focus / theme requested: ${String(focusArea || 'High-impact portfolio projects t
               type: Type.OBJECT,
               properties: {
                 title: { type: Type.STRING },
+                difficulty: { type: Type.STRING },
+                problemStatement: { type: Type.STRING },
                 description: { type: Type.STRING },
                 techStack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                skillsGained: { type: Type.ARRAY, items: { type: Type.STRING } },
+                expectedOutcome: { type: Type.STRING },
                 roadmapSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
                 acceptanceCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+                githubDocSuggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
                 impactPitch: { type: Type.STRING },
               },
-              required: ['title', 'description', 'techStack', 'roadmapSteps', 'acceptanceCriteria', 'impactPitch'],
+              required: [
+                'title',
+                'difficulty',
+                'problemStatement',
+                'description',
+                'techStack',
+                'skillsGained',
+                'expectedOutcome',
+                'roadmapSteps',
+                'acceptanceCriteria',
+                'githubDocSuggestions',
+                'impactPitch',
+              ],
             },
           },
         },
@@ -756,9 +904,11 @@ Target Role Job Description (optional): ${String(jobDescription || 'Standard und
 GitHub URL/Handle: ${String(githubHandle || profile.githubUrl || 'Not provided')}
 Return bulletDiffs showing originalText from their draft vs suggestedText, whyChanged, and supportedRequirement so the student can review and accept/reject each change explicitly.`;
 
+    const structure = inspectResumeText(String(resumeText || ''));
+
     const result = await generateJson(
       prompt,
-      'You are CareerOS Executive Identity Coach and ATS Recruiter. Provide an objective ATS alignment score (0-100), clear atsScoreExplanation, missing keywords, weakBullets, improvedBullets, explicit bulletDiffs (id, originalText, suggestedText, whyChanged, supportedRequirement), LinkedIn headline & About summary, GitHub recommendations, a 3-sentence bio, and a 30-second interviewIntro.',
+      'You are CareerOS Executive Identity Coach and ATS Recruiter. Provide an objective estimated resume compatibility score (0-100), clear atsScoreExplanation, missing keywords, weakBullets, improvedBullets, explicit bulletDiffs (id, originalText, suggestedText, whyChanged, supportedRequirement), LinkedIn headline & About summary, GitHub recommendations, a 3-sentence bio, and a 30-second interviewIntro.',
       {
         type: Type.OBJECT,
         properties: {
@@ -809,7 +959,12 @@ Return bulletDiffs showing originalText from their draft vs suggestedText, whyCh
       }
     );
 
-    res.json(result);
+    res.json({
+      ...(result as Record<string, unknown>),
+      ...structure,
+      scoreDisclaimer:
+        'Estimated CareerOS resume compatibility indicator based on keyword, structure, and impact-bullet checks — not an official employer ATS score.',
+    });
   } catch (err) {
     const { status, message, code } = formatAiError(err);
     res.status(status).json({ error: message, code });
@@ -860,13 +1015,14 @@ Job Description / Key Requirements: ${String(jobDescription || 'Standard undergr
 // 07B - INTERNSHIPS & JOBS: Resume-based interview questions & Mock Interview evaluation
 app.post('/api/ai/interview', async (req: Request, res: Response) => {
   try {
-    const { mode, profile, targetRole, company, question, answer } = req.body as {
+    const { mode, profile, targetRole, company, question, answer, focusCategory } = req.body as {
       mode?: 'generate' | 'evaluate';
       profile?: Record<string, unknown>;
       targetRole?: string;
       company?: string;
       question?: string;
       answer?: string;
+      focusCategory?: string;
     };
     if (!profile) {
       res.status(400).json({ error: 'Student profile is required.' });
@@ -901,12 +1057,17 @@ Student's Answer: ${answer}`;
       return;
     }
 
-    const prompt = `Generate 5 tailored interview questions (mix of technical, project-deep-dive, and behavioral) for ${String(targetRole || profile.careerGoal)} at ${String(company || 'a technology company')}.
+    const focusNote =
+      focusCategory && focusCategory !== 'Mix'
+        ? `Focus specifically on "${focusCategory}" questions (set type to "${focusCategory}").`
+        : 'Include a balanced mix covering Technical, Coding, Role-Specific, HR, and Project Deep-Dive types.';
+
+    const prompt = `Generate 5 tailored interview questions for ${String(targetRole || profile.careerGoal)} at ${String(company || 'a technology company')}. ${focusNote}
 ${summarizeProfile(profile)}`;
 
     const generated = await generateJson(
       prompt,
-      'You are CareerOS Interview Prep Architect. Ground questions directly in the student skills, projects, and target role.',
+      'You are CareerOS Interview Prep Architect. Ground questions directly in the student skills, projects, and target role. Set question.type to one of: "Technical", "HR", "Role-Specific", "Coding", or "Project Deep-Dive".',
       {
         type: Type.OBJECT,
         properties: {

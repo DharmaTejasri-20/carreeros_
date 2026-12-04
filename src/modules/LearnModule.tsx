@@ -38,8 +38,10 @@ export function LearnModule() {
     updateCourse,
     addAchievement,
     updateLastActiveSession,
+    setActiveModule,
   } = useCareer();
 
+  const [skillFilter, setSkillFilter] = useState<'All' | 'Mastered' | 'Developing' | 'Missing'>('All');
   const [gapLoading, setGapLoading] = useState(false);
   const [gapError, setGapError] = useState<unknown>(null);
   const [gapResult, setGapResult] = useState<SkillGapResult | null>(null);
@@ -147,16 +149,26 @@ export function LearnModule() {
     }
   };
 
+  const masteredCount = skills.filter((s) => s.status === 'Acquired').length;
+  const developingCount = skills.filter((s) => s.status === 'In Progress').length;
+  const missingCount = skills.filter((s) => s.status === 'Missing').length;
+  const filteredSkills = skills.filter((s) => {
+    if (skillFilter === 'Mastered') return s.status === 'Acquired';
+    if (skillFilter === 'Developing') return s.status === 'In Progress';
+    if (skillFilter === 'Missing') return s.status === 'Missing';
+    return true;
+  });
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-blue-400">03. Learn &amp; Upskill</p>
-          <h1 className="font-display text-2xl font-bold text-white mt-1">
+          <p className="text-xs font-mono text-blue-600 dark:text-blue-400">03. Learn &amp; Upskill</p>
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white mt-1">
             Career Gap Detector, Skill Progression &amp; AI Quizzes
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Benchmark your skills against <span className="text-slate-200">{profile.careerGoal}</span>, track study time, and prove mastery.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Benchmark your skills against <span className="text-slate-900 dark:text-slate-200 font-medium">{profile.careerGoal}</span>, track study time, and prove mastery.
           </p>
         </div>
 
@@ -244,13 +256,22 @@ export function LearnModule() {
               </div>
 
               <div className="space-y-3">
-                <h3 className="text-xs font-semibold text-blue-400">Recommended Learning Paths</h3>
-                <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-xl overflow-hidden">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-blue-600 dark:text-blue-400">Recommended Learning Paths</h3>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('roadmap')}
+                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    Open in Roadmap →
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-200 dark:divide-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                   {gapResult.recommendedCourses.map((rc) => (
-                    <div key={rc.title} className="p-3.5 bg-slate-900/50 flex items-start justify-between gap-3">
+                    <div key={rc.title} className="p-3.5 bg-slate-50 dark:bg-slate-900/50 flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">{rc.title}</p>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-sm font-medium text-slate-900 dark:text-white">{rc.title}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           {rc.provider} · Target: {rc.skillTarget} · {rc.duration}
                         </p>
                       </div>
@@ -266,7 +287,7 @@ export function LearnModule() {
                             progressPercent: 10,
                           })
                         }
-                        className="px-2.5 py-1 rounded-md bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/35 text-xs text-violet-300 whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1 rounded-md bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/35 text-xs text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0"
                       >
                         + Enroll
                       </button>
@@ -282,7 +303,43 @@ export function LearnModule() {
       {/* Tracked Skills & Courses */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-white">Tracked Skills &amp; Growth Log</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Tracked Skills &amp; Growth Log
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveModule('roadmap')}
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Align Roadmap →
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter skills by readiness status">
+            {(
+              [
+                { id: 'All', label: `All (${skills.length})` },
+                { id: 'Mastered', label: `Mastered (${masteredCount})` },
+                { id: 'Developing', label: `Developing (${developingCount})` },
+                { id: 'Missing', label: `Missing (${missingCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={skillFilter === tab.id}
+                onClick={() => setSkillFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                  skillFilter === tab.id
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-100 dark:bg-slate-900/80 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
           <form onSubmit={handleAddSkill} className="flex flex-col sm:flex-row gap-2">
             <input
@@ -290,14 +347,14 @@ export function LearnModule() {
               value={newSkillName}
               onChange={(e) => setNewSkillName(e.target.value)}
               placeholder="Add skill (e.g., LangChain)"
-              className="flex-1 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+              className="flex-1 px-3 py-2 cos-input text-sm"
             />
             <input
               type="text"
               value={newSkillCat}
               onChange={(e) => setNewSkillCat(e.target.value)}
               placeholder="Category"
-              className="sm:w-36 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+              className="sm:w-36 px-3 py-2 cos-input text-sm"
             />
             <button
               type="submit"
@@ -307,12 +364,17 @@ export function LearnModule() {
             </button>
           </form>
 
-          <div className="divide-y divide-slate-800/80">
-            {skills.map((s) => (
+          <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
+            {filteredSkills.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
+                No skills match &quot;{skillFilter}&quot; right now.
+              </p>
+            ) : (
+              filteredSkills.map((s) => (
               <div key={s.id} className="py-3.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-white truncate">{s.name}</p>
+                    <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{s.name}</p>
                     <p className="text-xs text-slate-400">
                       {s.category} · <span className="font-mono tabular-nums">{s.proficiency}%</span>
                       {s.history && s.history.length > 1 && (
@@ -387,7 +449,8 @@ export function LearnModule() {
                   </div>
                 )}
               </div>
-            ))}
+            ))
+            )}
           </div>
         </div>
 

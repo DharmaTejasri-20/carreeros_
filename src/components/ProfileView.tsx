@@ -35,6 +35,8 @@ export function ProfileView() {
   const [branch, setBranch] = useState(profile?.branch || '');
   const [academicYear, setAcademicYear] = useState<AcademicYear>(profile?.academicYear || '3rd Year');
   const [graduationTimeline, setGraduationTimeline] = useState(profile?.graduationTimeline || '');
+  const [academicPerformance, setAcademicPerformance] = useState(profile?.academicPerformance || '');
+  const [placementTimeline, setPlacementTimeline] = useState(profile?.placementTimeline || '');
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
     profile?.experienceLevel || 'Intermediate'
   );
@@ -56,6 +58,12 @@ export function ProfileView() {
   );
   const [altInput, setAltInput] = useState('');
   const [technicalSkills, setTechnicalSkills] = useState<string[]>(profile?.technicalSkills || []);
+  const [nonTechnicalSkills, setNonTechnicalSkills] = useState<string[]>(
+    profile?.nonTechnicalSkills || []
+  );
+  const [nonTechInput, setNonTechInput] = useState('');
+  const [certifications, setCertifications] = useState<string[]>(profile?.certifications || []);
+  const [certInput, setCertInput] = useState('');
   const [skillConfidence, setSkillConfidence] = useState<Record<string, number>>(
     profile?.skillConfidence || {}
   );
@@ -86,6 +94,8 @@ export function ProfileView() {
         branch: branch.trim(),
         academicYear,
         graduationTimeline: graduationTimeline.trim(),
+        academicPerformance: academicPerformance.trim(),
+        placementTimeline: placementTimeline.trim(),
         experienceLevel,
         careerGoal: careerGoal.trim(),
         goalType,
@@ -95,6 +105,8 @@ export function ProfileView() {
         preferredLocation: preferredLocation.trim(),
         alternativeRoles,
         technicalSkills,
+        nonTechnicalSkills,
+        certifications,
         skillConfidence,
         interests,
         existingProjects: existingProjects.trim(),
@@ -110,43 +122,43 @@ export function ProfileView() {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Student Profile &amp; Career DNA</h1>
-        <p className="text-sm text-slate-400 mt-1">
+        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">Student Profile &amp; Career DNA</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
           Every CareerOS module and your AI Career Agent read directly from this shared profile.
         </p>
       </div>
 
       <form onSubmit={handleSave} className="glass-surface rounded-2xl p-6 space-y-5">
         {errorMsg && (
-          <div role="alert" className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
+          <div role="alert" className="rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-500/40 px-4 py-3 text-sm text-rose-700 dark:text-rose-200">
             {errorMsg}
           </div>
         )}
         {savedMsg && (
-          <div role="status" className="rounded-lg bg-emerald-950/60 border border-emerald-500/40 px-4 py-3 text-sm text-emerald-200">
+          <div role="status" className="rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/40 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             {savedMsg}
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="prof-name" className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</label>
+            <label htmlFor="prof-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Full Name</label>
             <input
               id="prof-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+              className="w-full px-3.5 py-2.5 cos-input text-sm"
             />
           </div>
           <div>
-            <label htmlFor="prof-college" className="block text-xs font-medium text-slate-300 mb-1.5">College</label>
+            <label htmlFor="prof-college" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">College</label>
             <input
               id="prof-college"
               type="text"
               value={college}
               onChange={(e) => setCollege(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+              className="w-full px-3.5 py-2.5 cos-input text-sm"
             />
           </div>
           <div>
@@ -190,6 +202,28 @@ export function ProfileView() {
               value={graduationTimeline}
               onChange={(e) => setGraduationTimeline(e.target.value)}
               placeholder="e.g., May 2027"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="prof-gpa" className="block text-xs font-medium text-slate-300 mb-1.5">Academic Performance (CGPA / GPA)</label>
+            <input
+              id="prof-gpa"
+              type="text"
+              value={academicPerformance}
+              onChange={(e) => setAcademicPerformance(e.target.value)}
+              placeholder="e.g., 8.7 CGPA or 3.75/4.0 GPA"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="prof-placement" className="block text-xs font-medium text-slate-300 mb-1.5">Placement / Internship Timeline</label>
+            <input
+              id="prof-placement"
+              type="text"
+              value={placementTimeline}
+              onChange={(e) => setPlacementTimeline(e.target.value)}
+              placeholder="e.g., Summer 2027 Internship Cycle"
               className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
             />
           </div>
@@ -407,6 +441,84 @@ export function ProfileView() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-600/20 border border-violet-500/40 text-xs text-violet-200"
               >
                 {i} <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="prof-soft-skill" className="block text-xs font-medium text-slate-300">Non-Technical &amp; Communication Skills</label>
+          <div className="flex gap-2">
+            <input
+              id="prof-soft-skill"
+              type="text"
+              value={nonTechInput}
+              onChange={(e) => setNonTechInput(e.target.value)}
+              placeholder="e.g., Technical Writing, Team Leadership"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const v = nonTechInput.trim();
+                if (v && !nonTechnicalSkills.includes(v)) {
+                  setNonTechnicalSkills((p) => [...p, v]);
+                  setNonTechInput('');
+                }
+              }}
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {nonTechnicalSkills.map((sk) => (
+              <button
+                key={sk}
+                type="button"
+                onClick={() => setNonTechnicalSkills((p) => p.filter((x) => x !== sk))}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/40 text-xs text-cyan-200"
+              >
+                {sk} <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="prof-cert" className="block text-xs font-medium text-slate-300">Certifications</label>
+          <div className="flex gap-2">
+            <input
+              id="prof-cert"
+              type="text"
+              value={certInput}
+              onChange={(e) => setCertInput(e.target.value)}
+              placeholder="e.g., AWS Cloud Practitioner, DeepLearning.AI"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const v = certInput.trim();
+                if (v && !certifications.includes(v)) {
+                  setCertifications((p) => [...p, v]);
+                  setCertInput('');
+                }
+              }}
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {certifications.map((cert) => (
+              <button
+                key={cert}
+                type="button"
+                onClick={() => setCertifications((p) => p.filter((x) => x !== cert))}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200"
+              >
+                {cert} <X className="w-3 h-3" aria-hidden="true" />
               </button>
             ))}
           </div>

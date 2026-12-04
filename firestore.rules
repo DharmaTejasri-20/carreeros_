@@ -54,7 +54,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'userId', 'name', 'college', 'degree', 'branch', 'academicYear',
-          'graduationTimeline', 'technicalSkills', 'skillConfidence', 'interests',
+          'graduationTimeline', 'technicalSkills', 'nonTechnicalSkills', 'certifications',
+          'academicPerformance', 'placementTimeline', 'themePreference', 'skillConfidence', 'interests',
           'careerGoal', 'alternativeRoles', 'goalType', 'weeklyLearningHours',
           'preferredLocation', 'learningStyle', 'existingProjects', 'experienceLevel',
           'linkedinUrl', 'githubUrl', 'portfolioBio', 'resumeSummary', 'resumeVersions',
@@ -71,6 +72,11 @@ service cloud.firestore {
         && (!data.keys().hasAny(['graduationTimeline']) || (data.graduationTimeline is string && data.graduationTimeline.size() <= 40))
         && data.technicalSkills is list && data.technicalSkills.size() <= 30
         && (data.technicalSkills.size() == 0 || (data.technicalSkills[0] is string && data.technicalSkills[0].size() <= 60))
+        && (!data.keys().hasAny(['nonTechnicalSkills']) || (data.nonTechnicalSkills is list && data.nonTechnicalSkills.size() <= 20 && (data.nonTechnicalSkills.size() == 0 || (data.nonTechnicalSkills[0] is string && data.nonTechnicalSkills[0].size() <= 80))))
+        && (!data.keys().hasAny(['certifications']) || (data.certifications is list && data.certifications.size() <= 20 && (data.certifications.size() == 0 || (data.certifications[0] is string && data.certifications[0].size() <= 120))))
+        && (!data.keys().hasAny(['academicPerformance']) || (data.academicPerformance is string && data.academicPerformance.size() <= 60))
+        && (!data.keys().hasAny(['placementTimeline']) || (data.placementTimeline is string && data.placementTimeline.size() <= 80))
+        && (!data.keys().hasAny(['themePreference']) || data.themePreference in ['dark', 'light'])
         && (!data.keys().hasAny(['skillConfidence']) || (data.skillConfidence is map && data.skillConfidence.size() <= 30))
         && data.interests is list && data.interests.size() <= 20
         && (data.interests.size() == 0 || (data.interests[0] is string && data.interests[0].size() <= 80))
@@ -177,7 +183,8 @@ service cloud.firestore {
           'status', 'aiGenerated', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'title', 'description', 'careerPurpose', 'skillsDemonstrated',
+          'userId', 'title', 'description', 'problemStatement', 'careerPurpose',
+          'skillsDemonstrated', 'skillsGained', 'expectedOutcome', 'githubDocSuggestions',
           'difficulty', 'estimatedTimeline', 'techStack', 'roadmapSteps',
           'acceptanceCriteria', 'githubChecklist', 'readmeChecklist',
           'testingChecklist', 'deploymentChecklist', 'portfolioDescription',
@@ -188,8 +195,12 @@ service cloud.firestore {
         && data.userId is string && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.description is string && data.description.size() >= 5 && data.description.size() <= 1500
+        && (!data.keys().hasAny(['problemStatement']) || (data.problemStatement is string && data.problemStatement.size() <= 600))
         && (!data.keys().hasAny(['careerPurpose']) || (data.careerPurpose is string && data.careerPurpose.size() <= 400))
         && (!data.keys().hasAny(['skillsDemonstrated']) || (data.skillsDemonstrated is list && data.skillsDemonstrated.size() <= 15 && (data.skillsDemonstrated.size() == 0 || (data.skillsDemonstrated[0] is string && data.skillsDemonstrated[0].size() <= 60))))
+        && (!data.keys().hasAny(['skillsGained']) || (data.skillsGained is list && data.skillsGained.size() <= 15 && (data.skillsGained.size() == 0 || (data.skillsGained[0] is string && data.skillsGained[0].size() <= 60))))
+        && (!data.keys().hasAny(['expectedOutcome']) || (data.expectedOutcome is string && data.expectedOutcome.size() <= 500))
+        && (!data.keys().hasAny(['githubDocSuggestions']) || (data.githubDocSuggestions is list && data.githubDocSuggestions.size() <= 10 && (data.githubDocSuggestions.size() == 0 || (data.githubDocSuggestions[0] is string && data.githubDocSuggestions[0].size() <= 300))))
         && (!data.keys().hasAny(['difficulty']) || data.difficulty in ['Beginner', 'Intermediate', 'Advanced'])
         && (!data.keys().hasAny(['estimatedTimeline']) || (data.estimatedTimeline is string && data.estimatedTimeline.size() <= 80))
         && data.techStack is list && data.techStack.size() <= 15
@@ -361,7 +372,8 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'college', 'degree', 'branch', 'academicYear', 'graduationTimeline',
-            'technicalSkills', 'skillConfidence', 'interests', 'careerGoal',
+            'technicalSkills', 'nonTechnicalSkills', 'certifications', 'academicPerformance',
+            'placementTimeline', 'themePreference', 'skillConfidence', 'interests', 'careerGoal',
             'alternativeRoles', 'goalType', 'weeklyLearningHours', 'preferredLocation',
             'learningStyle', 'existingProjects', 'experienceLevel',
             'careerDiagnosis', 'notificationPreferences',
@@ -380,6 +392,9 @@ service cloud.firestore {
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'lastActiveSession', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'themePreference', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'careerDiagnosis', 'weeklyReflections', 'notificationPreferences', 'studyStreak', 'resumeVersions', 'updatedAt'
@@ -484,7 +499,8 @@ service cloud.firestore {
             'resumeBullets', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'description', 'careerPurpose', 'skillsDemonstrated', 'difficulty',
+            'title', 'description', 'problemStatement', 'careerPurpose', 'skillsDemonstrated',
+            'skillsGained', 'expectedOutcome', 'githubDocSuggestions', 'difficulty',
             'estimatedTimeline', 'techStack', 'roadmapSteps', 'acceptanceCriteria',
             'githubChecklist', 'readmeChecklist', 'testingChecklist', 'deploymentChecklist',
             'portfolioDescription', 'interviewTalkingPoints', 'resumeBullets',

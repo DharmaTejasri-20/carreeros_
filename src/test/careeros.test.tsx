@@ -122,6 +122,21 @@ vi.mock('../lib/api', async (importOriginal) => {
       githubInsights: ['Add architecture diagram to README.'],
       professionalBio: 'Computer Science student building evaluated AI applications.',
       interviewIntro: 'I build evaluated AI engineering systems grounded in RAG benchmarks.',
+      scoreDisclaimer:
+        'Estimated ATS compatibility indicator based on keyword alignment, quantified impact, and resume structure — not an official employer ATS score.',
+      extractedSections: {
+        education: true,
+        skills: true,
+        projects: true,
+        experience: true,
+        certifications: false,
+        links: true,
+      },
+      missingSections: ['certifications'],
+      formattingChecklist: [
+        { item: 'Quantified impact metrics', passed: true, tip: 'Percentages and latency metrics detected.' },
+        { item: 'Certifications section', passed: false, tip: 'Consider listing verified credentials if completed.' },
+      ],
       grounding: {
         dataUsed: ['Resume Draft', 'Target Role: AI Engineer'],
         whySelected: 'Benchmarked against AI Engineer intern ATS keywords.',
@@ -733,7 +748,8 @@ describe('CareerOS Product & Execution Flows', () => {
     // Expand 7 Readiness Dimensions
     fireEvent.click(screen.getByRole('button', { name: /View 7 Dimensions/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Execution Consistency/i)).toBeInTheDocument();
+      expect(screen.getByText(/7-Dimension Readiness Breakdown/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Execution Consistency/i).length).toBeGreaterThanOrEqual(2);
     });
 
     // Career Milestones and Missed-Task Recovery sections render cleanly
@@ -843,6 +859,213 @@ describe('CareerOS Product & Execution Flows', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/^accepted$/i)).toBeInTheDocument();
+    });
+  });
+
+  it('18. Displays AI Career Readiness Rank, 6 sub-scores, Weekly Challenges, and toggles Dark/Light theme', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Try Interactive Demo/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/AI Career Readiness Rank/i)).toBeInTheDocument();
+    });
+
+    // 6 sub-scores + disclaimer
+    expect(screen.getByText('Technical Skills')).toBeInTheDocument();
+    expect(screen.getByText('Problem-Solving')).toBeInTheDocument();
+    expect(screen.getByText('Project Experience')).toBeInTheDocument();
+    expect(screen.getByText('Communication')).toBeInTheDocument();
+    expect(screen.getByText('Resume Compatibility')).toBeInTheDocument();
+    expect(screen.getByText('Interview Prep')).toBeInTheDocument();
+    expect(screen.getByText(/not an official industry ranking/i)).toBeInTheDocument();
+
+    // Weekly Challenges card
+    expect(screen.getByText(/Weekly Challenges/i)).toBeInTheDocument();
+    expect(screen.getByText(/Verified Sprint Goals/i)).toBeInTheDocument();
+
+    // Dual theme toggle flips document root class and localStorage
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    const toLightBtn = screen.getByRole('button', { name: /Switch to light mode/i });
+    fireEvent.click(toLightBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('careeros_theme')).toBe('light');
+
+    const toDarkBtn = screen.getByRole('button', { name: /Switch to dark mode/i });
+    fireEvent.click(toDarkBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('careeros_theme')).toBe('dark');
+  });
+
+  it('19. Profile saves academic & soft-skill fields and triggers Roadmap goal-change re-alignment & difficulty levels', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Try Interactive Demo/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Edit Career Goal/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit Career Goal/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Student Profile & Career DNA/i })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Academic Performance \(CGPA \/ GPA\)/i), {
+      target: { value: '9.1 CGPA' },
+    });
+    fireEvent.change(screen.getByLabelText(/Placement \/ Internship Timeline/i), {
+      target: { value: 'Fall 2027 Campus Placements' },
+    });
+    fireEvent.change(screen.getByLabelText(/Target Career Goal/i), {
+      target: { value: 'Full-Stack Software Engineer' },
+    });
+    fireEvent.change(screen.getByLabelText(/Non-Technical & Communication Skills/i), {
+      target: { value: 'Technical Presentations' },
+    });
+    const addButtons = screen.getAllByRole('button', { name: /^Add$/i });
+    fireEvent.click(addButtons[addButtons.length - 2]); // Non-Technical Add button
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Profile Changes/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Shared CareerOS profile updated across all 8 modules\./i)).toBeInTheDocument();
+    });
+
+    // Navigate to Roadmap and confirm mismatch banner + difficulty levels + realign button
+    const nav = screen.getByRole('navigation', { name: /Workspace modules/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Roadmap/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Re-align to Full-Stack Software Engineer/i })).toBeInTheDocument();
+    });
+
+    const levelGroup = screen.getByRole('group', { name: /Roadmap difficulty level/i });
+    const advLevelBtn = within(levelGroup).getByRole('button', { name: /Advanced/i });
+    fireEvent.click(advLevelBtn);
+    expect(advLevelBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Re-align to Full-Stack Software Engineer/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Re-align to Full-Stack Software Engineer/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('20. Learn filters skills by readiness status and Build generates difficulty-matched project blueprints', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Try Interactive Demo/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Career Readiness Score/i)).toBeInTheDocument();
+    });
+
+    const nav = screen.getByRole('navigation', { name: /Workspace modules/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Learn & Upskill/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: /Filter skills by readiness status/i })).toBeInTheDocument();
+    });
+
+    const filterGroup = screen.getByRole('group', { name: /Filter skills by readiness status/i });
+    const missingBtn = within(filterGroup).getByRole('button', { name: /Missing \(/i });
+    fireEvent.click(missingBtn);
+    expect(missingBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Navigate to Build & Showcase and test difficulty filter + blueprint fields + Add to Portfolio
+    fireEvent.click(within(nav).getByRole('button', { name: /Build & Showcase/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: /Project difficulty filter/i })).toBeInTheDocument();
+    });
+
+    const diffGroup = screen.getByRole('group', { name: /Project difficulty filter/i });
+    const advDiffBtn = within(diffGroup).getByRole('button', { name: /Advanced/i });
+    fireEvent.click(advDiffBtn);
+    expect(advDiffBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Project Ideas/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Problem:/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Expected Outcome:/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/GitHub README Essentials:/i).length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Add to My Portfolio/i })[0]);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Problem Solved:/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('21. Identity module parses uploaded resume files, inspects sections, rejects unsupported files, and shows ATS compatibility checklist', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Try Interactive Demo/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Career Readiness Score/i)).toBeInTheDocument();
+    });
+
+    const nav = screen.getByRole('navigation', { name: /Workspace modules/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Identity/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Upload resume file/i)).toBeInTheDocument();
+    });
+
+    const fileInput = screen.getByLabelText(/Upload resume file/i) as HTMLInputElement;
+
+    // Unsupported file rejected cleanly with inline error
+    const badFile = new File(['hello'], 'resume.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/\.pdf, \.txt, or \.md/i);
+    });
+
+    // Valid .txt resume extracts text & detects sections
+    const txtContent = [
+      'Maya Patel',
+      'Education: B.Tech Computer Science, 9.0 CGPA',
+      'Skills: Python, TypeScript, React, SQL',
+      'Projects: Evaluated RAG Assistant',
+      'Experience: Software Engineering Intern',
+      'https://github.com/maya-patel',
+    ].join('\n');
+    const txtFile = new File([txtContent], 'maya-resume.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput, { target: { files: [txtFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Extracted Sections \(1 page\)/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Missing: contact/i).length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Run ATS & Identity Audit/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ATS Resume Score \(Estimated Compatibility\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/ATS Formatting Checklist/i)).toBeInTheDocument();
+      expect(screen.getByText(/not an official employer ATS score/i)).toBeInTheDocument();
+    });
+  });
+
+  it('22. Jobs module displays Interview Prep Progress and generates category-filtered mock questions', async () => {
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Try Interactive Demo/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Career Readiness Score/i)).toBeInTheDocument();
+    });
+
+    const nav = screen.getByRole('navigation', { name: /Workspace modules/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Internships & Jobs/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar', { name: /Interview preparation progress/i })).toBeInTheDocument();
+    });
+
+    const catGroup = screen.getByRole('group', { name: /Interview question category/i });
+    const codingBtn = within(catGroup).getByRole('button', { name: /^Coding$/i });
+    fireEvent.click(codingBtn);
+    expect(codingBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate Questions/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Evaluate My Answer/i })).toBeInTheDocument();
     });
   });
 });
