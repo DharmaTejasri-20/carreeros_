@@ -3,7 +3,7 @@ import { CheckCircle2, Circle, Loader2, Plus, RefreshCw, Sparkles } from 'lucide
 import { useCareer } from '../context/CareerContext';
 import { generateAiRoadmap } from '../lib/api';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
+import { AiSetupNotice, ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
 import type { AiGroundingMeta, RoadmapTimeframe } from '../types/career';
 
 const TIMEFRAMES: RoadmapTimeframe[] = ['3-Month', '6-Month', '12-Month'];
@@ -11,12 +11,17 @@ const TIMEFRAMES: RoadmapTimeframe[] = ['3-Month', '6-Month', '12-Month'];
 export function RoadmapModule() {
   const {
     profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
     roadmaps,
     saveRoadmap,
     toggleMilestone,
     toggleDailyTask,
     addCustomDailyTask,
     addAchievement,
+    updateLastActiveSession,
   } = useCareer();
 
   const activeRoadmap = roadmaps[0];
@@ -24,6 +29,7 @@ export function RoadmapModule() {
     activeRoadmap?.timeframe || '6-Month'
   );
   const [generating, setGenerating] = useState(false);
+  const [isDemoAi, setIsDemoAi] = useState(false);
   const [adaptiveNotes, setAdaptiveNotes] = useState<string[]>([]);
   const [grounding, setGrounding] = useState<AiGroundingMeta | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
@@ -35,14 +41,18 @@ export function RoadmapModule() {
 
   if (!profile) return null;
 
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+
   const handleGenerate = async (tf: RoadmapTimeframe) => {
+    if (aiUnavailable) return;
     setSelectedTimeframe(tf);
     setGenerating(true);
     setError(null);
     try {
       const completedTitles =
         activeRoadmap?.milestones.filter((m) => m.completed).map((m) => m.title) || [];
-      const data = await generateAiRoadmap(profile, tf, completedTitles);
+      const data = await generateAiRoadmap(profile, tf, completedTitles, { isDemoMode });
+      setIsDemoAi(Boolean(data.isDemoResult || isDemoMode));
       await saveRoadmap(
         {
           timeframe: tf,
@@ -60,6 +70,11 @@ export function RoadmapModule() {
         category: 'Roadmap',
         description: `Generated personalized ${tf} milestones for ${profile.careerGoal}.`,
         points: 60,
+      });
+      await updateLastActiveSession({
+        module: 'roadmap',
+        label: `Built ${tf} Adaptive Roadmap`,
+        detail: profile.careerGoal,
       });
     } catch (err) {
       setError(err);
@@ -94,8 +109,13 @@ export function RoadmapModule() {
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Weekly milestones paced to{' '}
-            <span className="text-slate-200">{profile.weeklyLearningHours ?? 10} hrs/week</span> toward{' '}
-            <span className="text-slate-200">{profile.careerGoal}</span>.
+            <span className="text-slate-200">{profile.weeklyLearningHours ?? 10} hrs/week</span>
+            {profile.learningStyle ? (
+              <>
+                {' '}· <span className="text-slate-200">{profile.learningStyle}</span>
+              </>
+            ) : null}{' '}
+            toward <span className="text-slate-200">{profile.careerGoal}</span>.
           </p>
         </div>
 
@@ -120,7 +140,7 @@ export function RoadmapModule() {
           <button
             type="button"
             onClick={() => handleGenerate(selectedTimeframe)}
-            disabled={generating}
+            disabled={generating || aiUnavailable}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
           >
             {generating ? (
@@ -133,6 +153,15 @@ export function RoadmapModule() {
         </div>
       </div>
 
+      <AiSetupNotice
+        aiConfigured={apiHealth.aiConfigured}
+        checking={apiHealth.checking}
+        isDemoMode={isDemoMode}
+        onRecheck={recheckApiHealth}
+        onTryDemo={() => enterDemoMode()}
+        compact
+      />
+
       {error ? <ErrorRetryCard error={error} onRetry={() => handleGenerate(selectedTimeframe)} /> : null}
 
       {grounding && (
@@ -142,6 +171,7 @@ export function RoadmapModule() {
           onRegenerate={() => handleGenerate(selectedTimeframe)}
           regenerating={generating}
           sourceModule="roadmap"
+          isDemoResult={isDemoAi}
         />
       )}
 
@@ -198,7 +228,14 @@ export function RoadmapModule() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => toggleMilestone(activeRoadmap.id, m.id)}
+                  onClick={() => {
+                    void toggleMilestone(activeRoadmap.id, m.id);
+                    void updateLastActiveSession({
+                      module: 'roadmap',
+                      label: m.completed ? `Reopened milestone: ${m.title}` : `Completed milestone: ${m.title}`,
+                      detail: m.weekRange,
+                    });
+                  }}
                   className="w-full p-4 bg-slate-900/40 hover:bg-slate-900/80 flex items-start gap-3.5 text-left transition-colors"
                 >
                   {m.completed ? (

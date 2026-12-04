@@ -8,17 +8,20 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Upload,
   X,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
-import { generateFirst7Days } from '../lib/api';
-import { buildDefaultFirst7Days } from '../lib/demoSeed';
+import { generateCareerDiagnosis, generateFirst7Days } from '../lib/api';
+import { buildDefaultCareerDiagnosis, buildDefaultFirst7Days } from '../lib/demoSeed';
 import { trackEvent } from '../lib/analytics';
 import type {
   AcademicYear,
+  CareerDiagnosisReport,
   CareerGoalType,
   ExperienceLevel,
   First7DayItem,
+  LearningStyle,
   StudentProfile,
 } from '../types/career';
 
@@ -30,6 +33,12 @@ const DRAFT_KEY = 'careeros_onboarding_draft_v1';
 const ACADEMIC_YEARS: AcademicYear[] = ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Graduate'];
 const GOAL_TYPES: CareerGoalType[] = ['Internship', 'Full-Time Job', 'Research / Grad School'];
 const EXPERIENCE_LEVELS: ExperienceLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+const LEARNING_STYLES: LearningStyle[] = [
+  'Hands-on Projects',
+  'Structured Courses',
+  'Reading & Docs',
+  'Guided Practice',
+];
 const SKILL_PRESETS = ['Python', 'TypeScript', 'React', 'SQL', 'PyTorch', 'Node.js', 'Docker', 'Git', 'C++'];
 const INTEREST_PRESETS = [
   'AI Engineering',
@@ -52,6 +61,7 @@ interface OnboardingDraft {
   academicYear: AcademicYear;
   graduationTimeline: string;
   weeklyLearningHours: number;
+  learningStyle: LearningStyle;
   preferredLocation: string;
   experienceLevel: ExperienceLevel;
   technicalSkills: string[];
@@ -59,11 +69,13 @@ interface OnboardingDraft {
   interests: string[];
   existingProjects: string;
   githubUrl: string;
+  resumeSummary: string;
 }
 
 export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
   const {
     user,
+    isDemoMode,
     needsOnboarding,
     authError,
     signInWithGoogle,
@@ -105,6 +117,9 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
   const [weeklyLearningHours, setWeeklyLearningHours] = useState<number>(
     initialDraft.weeklyLearningHours ?? 10
   );
+  const [learningStyle, setLearningStyle] = useState<LearningStyle>(
+    initialDraft.learningStyle || 'Hands-on Projects'
+  );
   const [preferredLocation, setPreferredLocation] = useState(
     initialDraft.preferredLocation || 'Remote / Hybrid'
   );
@@ -126,9 +141,12 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
 
   const [existingProjects, setExistingProjects] = useState(initialDraft.existingProjects || '');
   const [githubUrl, setGithubUrl] = useState(initialDraft.githubUrl || '');
+  const [resumeSummary, setResumeSummary] = useState(initialDraft.resumeSummary || '');
 
-  // Generated First 7 Days review step (Step 5)
+  // Generated First 7 Days + Career Diagnosis review step (Step 5)
   const [generatedPlan, setGeneratedPlan] = useState<First7DayItem[] | null>(null);
+  const [diagnosisReport, setDiagnosisReport] = useState<CareerDiagnosisReport | null>(null);
+  const [regeneratingDiagnosis, setRegeneratingDiagnosis] = useState(false);
   const [planSummary, setPlanSummary] = useState<string>('');
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [pendingProfileInput, setPendingProfileInput] = useState<Omit<
@@ -157,6 +175,7 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
         academicYear,
         graduationTimeline,
         weeklyLearningHours,
+        learningStyle,
         preferredLocation,
         experienceLevel,
         technicalSkills,
@@ -164,6 +183,7 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
         interests,
         existingProjects,
         githubUrl,
+        resumeSummary,
       };
       localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     } catch {
@@ -182,6 +202,7 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
     academicYear,
     graduationTimeline,
     weeklyLearningHours,
+    learningStyle,
     preferredLocation,
     experienceLevel,
     technicalSkills,
@@ -189,6 +210,7 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
     interests,
     existingProjects,
     githubUrl,
+    resumeSummary,
   ]);
 
   const handleGoogleLogin = async () => {
@@ -284,10 +306,18 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
       alternativeRoles,
       goalType,
       weeklyLearningHours,
+      learningStyle,
       preferredLocation: preferredLocation.trim(),
       existingProjects: existingProjects.trim(),
       githubUrl: githubUrl.trim(),
+      resumeSummary: resumeSummary.trim(),
       experienceLevel,
+    };
+
+    const tempProfile: StudentProfile = {
+      ...input,
+      userId: user?.uid || 'pending',
+      readinessScore: 48,
     };
 
     setPendingProfileInput(input);
@@ -296,30 +326,70 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
     setPlanNotice(null);
 
     try {
-      const res = await generateFirst7Days({
-        ...input,
-        userId: user?.uid || 'pending',
-        readinessScore: 48,
-      });
-      setPlanSummary(res.planSummary);
-      setGeneratedPlan(res.days.slice(0, 7).map((d) => ({ ...d, completed: false })));
-      setStep(5);
-    } catch {
-      const fallback = buildDefaultFirst7Days({
-        ...input,
-        userId: user?.uid || 'pending',
-        readinessScore: 48,
-      });
-      setPlanSummary(
-        `Personalized baseline 7-day launch plan paced at ${weeklyLearningHours} hrs/week toward ${input.careerGoal}.`
-      );
-      setPlanNotice(
-        'Generated using your local CareerOS template because live AI was unreachable or unconfigured. You can regenerate anytime inside the dashboard.'
-      );
-      setGeneratedPlan(fallback);
+      const [planOutcome, diagOutcome] = await Promise.allSettled([
+        generateFirst7Days(tempProfile, { isDemoMode }),
+        typeof generateCareerDiagnosis === 'function'
+          ? generateCareerDiagnosis(tempProfile, { isDemoMode })
+          : Promise.resolve(buildDefaultCareerDiagnosis(tempProfile)),
+      ]);
+
+      if (planOutcome.status === 'fulfilled') {
+        setPlanSummary(planOutcome.value.planSummary);
+        setGeneratedPlan(planOutcome.value.days.slice(0, 7).map((d) => ({ ...d, completed: false })));
+      } else {
+        setPlanSummary(
+          `Personalized baseline 7-day launch plan paced at ${weeklyLearningHours} hrs/week toward ${input.careerGoal}.`
+        );
+        setPlanNotice(
+          'Generated using your local CareerOS template because live AI was unreachable or unconfigured. You can regenerate anytime inside the dashboard.'
+        );
+        setGeneratedPlan(buildDefaultFirst7Days(tempProfile));
+      }
+
+      if (diagOutcome.status === 'fulfilled' && diagOutcome.value) {
+        setDiagnosisReport(diagOutcome.value);
+      } else {
+        setDiagnosisReport(buildDefaultCareerDiagnosis(tempProfile));
+      }
+
       setStep(5);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRegenerateDiagnosis = async () => {
+    if (!pendingProfileInput) return;
+    setRegeneratingDiagnosis(true);
+    const updatedProfile: StudentProfile = {
+      ...pendingProfileInput,
+      careerGoal: diagnosisReport?.recommendedTargetRole || pendingProfileInput.careerGoal,
+      userId: user?.uid || 'pending',
+      readinessScore: diagnosisReport?.currentReadinessScore ?? 48,
+    };
+    try {
+      const next =
+        typeof generateCareerDiagnosis === 'function'
+          ? await generateCareerDiagnosis(updatedProfile, { isDemoMode })
+          : buildDefaultCareerDiagnosis(updatedProfile);
+      setDiagnosisReport(next);
+    } catch {
+      setDiagnosisReport(buildDefaultCareerDiagnosis(updatedProfile));
+    } finally {
+      setRegeneratingDiagnosis(false);
+    }
+  };
+
+  const handleResumeFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (text.trim()) {
+        setResumeSummary(text.trim().slice(0, 3500));
+      }
+    } catch {
+      setFormError('Could not read selected file. Paste your resume text directly instead.');
     }
   };
 
@@ -328,9 +398,12 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
     setSubmitting(true);
     setFormError(null);
     try {
+      const finalRole = diagnosisReport?.recommendedTargetRole?.trim() || pendingProfileInput.careerGoal;
       await saveOnboardingProfile({
         ...pendingProfileInput,
+        careerGoal: finalRole,
         first7DaysPlan: generatedPlan || undefined,
+        careerDiagnosis: diagnosisReport || undefined,
       });
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -455,6 +528,96 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
             <div role="alert" className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200">
               {formError}
             </div>
+          )}
+
+          {diagnosisReport && (
+            <section
+              aria-label="Career Diagnosis Report"
+              className="glass-elevated rounded-2xl p-6 space-y-4 border border-blue-500/35"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-blue-400">Personalized Career Diagnosis Report</p>
+                  <h2 className="font-display text-lg font-bold text-white mt-0.5">
+                    Baseline Readiness &amp; Execution Diagnosis
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRegenerateDiagnosis}
+                  disabled={regeneratingDiagnosis}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 hover:border-blue-500/50 text-xs font-medium text-slate-200 disabled:opacity-60"
+                >
+                  {regeneratingDiagnosis ? 'Regenerating...' : 'Regenerate Diagnosis'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="md:col-span-2">
+                  <label htmlFor="diag-role" className="block text-xs text-slate-400 mb-1">
+                    Recommended Target Role (Editable)
+                  </label>
+                  <input
+                    id="diag-role"
+                    type="text"
+                    value={diagnosisReport.recommendedTargetRole}
+                    onChange={(e) =>
+                      setDiagnosisReport((prev) =>
+                        prev ? { ...prev, recommendedTargetRole: e.target.value } : prev
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-3.5 py-2 flex flex-col justify-center">
+                  <span className="text-[11px] text-slate-400">Baseline Score &amp; Timeline</span>
+                  <span className="font-mono text-base font-bold text-white tabular-nums">
+                    {diagnosisReport.currentReadinessScore}/100 · {diagnosisReport.estimatedTimeToInternshipReady}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 space-y-2">
+                  <p className="font-semibold text-white">Top 3 Priority Skill Gaps</p>
+                  <ul className="space-y-1.5">
+                    {diagnosisReport.top3SkillGaps.slice(0, 3).map((gap) => (
+                      <li key={gap.skill} className="text-slate-300">
+                        <span className="font-medium text-amber-300">{gap.skill}</span> ({gap.priority}):{' '}
+                        {gap.whyItMatters}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 space-y-2">
+                  <p className="font-semibold text-white">Recommended First Project</p>
+                  <p className="text-blue-300 font-medium">{diagnosisReport.recommendedFirstProject.title}</p>
+                  <p className="text-slate-300">{diagnosisReport.recommendedFirstProject.summary}</p>
+                  <p className="text-emerald-300">
+                    Proof created: {diagnosisReport.recommendedFirstProject.proofCreated}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-400 block mb-1">Strongest Existing Skills</span>
+                  <p className="text-slate-200">
+                    {diagnosisReport.strongestExistingSkills.join(' · ') || technicalSkills.join(' · ')}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-1">Main Risks / Blockers</span>
+                  <p className="text-slate-200">{diagnosisReport.mainRisksOrBlockers.join(' · ')}</p>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-slate-950/50 border border-slate-800/80 px-3.5 py-2.5 text-xs text-slate-300">
+                <span className="font-semibold text-white">Why this recommendation? </span>
+                {diagnosisReport.whyThisRecommendation}
+              </div>
+            </section>
           )}
 
           <div className="space-y-3">
@@ -786,6 +949,28 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
                   <span>40 hrs (Intensive break)</span>
                 </div>
               </div>
+
+              <div className="md:col-span-2">
+                <span className="block text-sm font-medium text-slate-200 mb-1.5">
+                  Preferred Learning Style
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {LEARNING_STYLES.map((style) => (
+                    <button
+                      key={style}
+                      type="button"
+                      onClick={() => setLearningStyle(style)}
+                      className={`py-2 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                        learningStyle === style
+                          ? 'bg-blue-600/25 border-blue-500 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {style}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -979,7 +1164,7 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
                 </label>
                 <textarea
                   id="ob-projects"
-                  rows={4}
+                  rows={3}
                   value={existingProjects}
                   onChange={(e) => setExistingProjects(e.target.value)}
                   placeholder="Briefly describe projects, coursework, club leadership, or internships you already have..."
@@ -987,12 +1172,38 @@ export function AuthOnboarding({ onBackToLanding }: AuthOnboardingProps) {
                 />
               </div>
 
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="ob-resume" className="block text-sm font-medium text-slate-200">
+                    Paste Resume or Import .txt / .md (Optional)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-700 hover:border-blue-500/50 text-xs text-slate-300 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    Import Text Resume
+                    <input
+                      type="file"
+                      accept=".txt,.md,text/plain,text/markdown"
+                      onChange={handleResumeFileUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                <textarea
+                  id="ob-resume"
+                  rows={3}
+                  value={resumeSummary}
+                  onChange={(e) => setResumeSummary(e.target.value)}
+                  placeholder="Paste your existing resume summary or bullet points so CareerOS can audit gaps without inventing claims..."
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
               <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-4 text-xs text-slate-300 space-y-1">
-                <p className="font-medium text-white">Ready to generate your First 7 Days Plan</p>
+                <p className="font-medium text-white">Ready to generate your Career Diagnosis &amp; First 7 Days Plan</p>
                 <p>
                   Targeting <strong className="text-blue-300">{careerGoal}</strong> ({goalType}) at{' '}
-                  <strong className="text-white">{weeklyLearningHours} hrs/week</strong> with{' '}
-                  {technicalSkills.length} listed skills.
+                  <strong className="text-white">{weeklyLearningHours} hrs/week</strong> ·{' '}
+                  <strong className="text-white">{learningStyle}</strong> · {technicalSkills.length} listed skills.
                 </p>
               </div>
             </div>

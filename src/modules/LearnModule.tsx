@@ -12,12 +12,22 @@ import {
 import { useCareer } from '../context/CareerContext';
 import { generateSkillQuiz, runSkillGapAnalysis } from '../lib/api';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
+import {
+  AiSetupNotice,
+  ConfirmDialog,
+  DemoAiBanner,
+  ErrorRetryCard,
+  ModuleSkeleton,
+} from '../components/StateNotice';
 import type { QuizQuestion, SkillGapResult } from '../types/career';
 
 export function LearnModule() {
   const {
     profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
     skills,
     courses,
     addSkill,
@@ -27,11 +37,13 @@ export function LearnModule() {
     addCourse,
     updateCourse,
     addAchievement,
+    updateLastActiveSession,
   } = useCareer();
 
   const [gapLoading, setGapLoading] = useState(false);
   const [gapError, setGapError] = useState<unknown>(null);
   const [gapResult, setGapResult] = useState<SkillGapResult | null>(null);
+  const [gapDemoAi, setGapDemoAi] = useState(false);
 
   const [newSkillName, setNewSkillName] = useState('');
   const [newSkillCat, setNewSkillCat] = useState('Core Technical');
@@ -41,17 +53,30 @@ export function LearnModule() {
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizError, setQuizError] = useState<unknown>(null);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+  const [quizDemoAi, setQuizDemoAi] = useState(false);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [confirmDeleteSkill, setConfirmDeleteSkill] = useState<{ id: string; name: string } | null>(
+    null
+  );
 
   if (!profile) return null;
 
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+
   const handleRunGapDetector = async () => {
+    if (aiUnavailable) return;
     setGapLoading(true);
     setGapError(null);
     try {
-      const data = await runSkillGapAnalysis(profile);
+      const data = await runSkillGapAnalysis(profile, { isDemoMode });
+      setGapDemoAi(Boolean(data.isDemoResult || isDemoMode));
       setGapResult(data);
+      await updateLastActiveSession({
+        module: 'learn',
+        label: 'Ran Career Gap Detector',
+        detail: `${data.roleCoveragePercent}% role coverage for ${profile.careerGoal}`,
+      });
     } catch (err) {
       setGapError(err);
     } finally {
@@ -74,14 +99,20 @@ export function LearnModule() {
   };
 
   const handleStartQuiz = async () => {
-    if (!quizTopic.trim()) return;
+    if (!quizTopic.trim() || aiUnavailable) return;
     setQuizLoading(true);
     setQuizError(null);
     setQuizSubmitted(false);
     setSelectedAnswers({});
     try {
-      const res = await generateSkillQuiz(quizTopic.trim(), profile.experienceLevel);
+      const res = await generateSkillQuiz(quizTopic.trim(), profile.experienceLevel, { isDemoMode });
+      setQuizDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setQuizQuestions(res.questions || []);
+      await updateLastActiveSession({
+        module: 'learn',
+        label: `Started ${quizTopic.trim()} Verification Quiz`,
+        detail: profile.careerGoal,
+      });
     } catch (err) {
       setQuizError(err);
     } finally {
@@ -132,13 +163,22 @@ export function LearnModule() {
         <button
           type="button"
           onClick={handleRunGapDetector}
-          disabled={gapLoading}
+          disabled={gapLoading || aiUnavailable}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
         >
           {gapLoading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
           {gapLoading ? 'Detecting Skill Gaps...' : 'Run Career Gap Detector'}
         </button>
       </div>
+
+      <AiSetupNotice
+        aiConfigured={apiHealth.aiConfigured}
+        checking={apiHealth.checking}
+        isDemoMode={isDemoMode}
+        onRecheck={recheckApiHealth}
+        onTryDemo={() => enterDemoMode()}
+        compact
+      />
 
       {gapError ? <ErrorRetryCard error={gapError} onRetry={handleRunGapDetector} /> : null}
       {gapLoading && <ModuleSkeleton rows={2} />}
@@ -152,6 +192,7 @@ export function LearnModule() {
             onRegenerate={handleRunGapDetector}
             regenerating={gapLoading}
             sourceModule="learn"
+            isDemoResult={gapDemoAi}
           />
 
           <div className="glass-elevated rounded-xl p-6 space-y-5">
@@ -307,7 +348,7 @@ export function LearnModule() {
                     </select>
                     <button
                       type="button"
-                      onClick={() => deleteSkill(s.id)}
+                      onClick={() => setConfirmDeleteSkill({ id: s.id, name: s.name })}
                       aria-label={`Remove ${s.name}`}
                       className="p-1.5 text-slate-500 hover:text-rose-400"
                     >
@@ -317,6 +358,33 @@ export function LearnModule() {
                 </div>
                 {s.whyMatters && (
                   <p className="text-[11px] text-slate-400">{s.whyMatters}</p>
+                )}
+                {(s.targetLevel || s.supportingEvidence || s.recommendedActivity || s.relatedProjectTitle || s.relatedJobRequirement) && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400 pt-0.5">
+                    {s.targetLevel !== undefined && (
+                      <span>
+                        Target: <strong className="text-slate-200 font-mono">{s.targetLevel}%</strong>
+                      </span>
+                    )}
+                    {s.supportingEvidence && (
+                      <span>
+                        Evidence: <strong className="text-emerald-300/90 font-normal">{s.supportingEvidence}</strong>
+                      </span>
+                    )}
+                    {s.relatedProjectTitle && (
+                      <span>
+                        Project: <strong className="text-blue-300 font-normal">{s.relatedProjectTitle}</strong>
+                      </span>
+                    )}
+                    {s.relatedJobRequirement && (
+                      <span>
+                        Job link: <strong className="text-slate-300 font-normal">{s.relatedJobRequirement}</strong>
+                      </span>
+                    )}
+                    {s.recommendedActivity && (
+                      <span className="text-amber-300/90">Next: {s.recommendedActivity}</span>
+                    )}
+                  </div>
                 )}
               </div>
             ))}
@@ -407,7 +475,7 @@ export function LearnModule() {
             <button
               type="button"
               onClick={handleStartQuiz}
-              disabled={quizLoading}
+              disabled={quizLoading || aiUnavailable}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
             >
               {quizLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -420,6 +488,7 @@ export function LearnModule() {
 
         {quizQuestions.length > 0 && (
           <div className="space-y-4">
+            {quizDemoAi && <DemoAiBanner />}
             {quizQuestions.map((q, qIdx) => (
               <div key={qIdx} className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-3">
                 <p className="text-sm font-medium text-white">
@@ -483,6 +552,20 @@ export function LearnModule() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteSkill)}
+        title="Delete Skill from Tracker?"
+        description={`Remove "${confirmDeleteSkill?.name ?? ''}" and its proficiency history from your CareerOS profile?`}
+        confirmLabel="Delete Skill"
+        onConfirm={async () => {
+          if (confirmDeleteSkill) {
+            await deleteSkill(confirmDeleteSkill.id);
+            setConfirmDeleteSkill(null);
+          }
+        }}
+        onCancel={() => setConfirmDeleteSkill(null)}
+      />
     </div>
   );
 }

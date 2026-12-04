@@ -1,8 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
-import { ModuleSkeleton } from './components/StateNotice';
+import { ModuleSkeleton, WorkspaceInitSkeleton } from './components/StateNotice';
 import { CareerProvider, useCareer } from './context/CareerContext';
 import { LandingPage } from './components/LandingPage';
 import { AuthOnboarding } from './components/AuthOnboarding';
@@ -57,6 +56,9 @@ function CareerOSRouter() {
     user,
     isDemoMode,
     authLoading,
+    initTimedOut,
+    initError,
+    retryInitialization,
     profile,
     needsOnboarding,
     activeModule,
@@ -65,16 +67,37 @@ function CareerOSRouter() {
     enterDemoMode,
   } = useCareer();
 
-  if (authLoading) {
+  const hasSessionHint = (() => {
+    try {
+      return localStorage.getItem('careeros_has_session') === '1';
+    } catch {
+      return false;
+    }
+  })();
+
+  if (initTimedOut || initError) {
+    if (!user && !isDemoMode && (!showLanding || hasSessionHint)) {
+      return (
+        <WorkspaceInitSkeleton
+          timedOut={initTimedOut}
+          error={initError}
+          onRetry={retryInitialization}
+          onTryDemo={() => enterDemoMode()}
+          onBackToLanding={() => setShowLanding(true)}
+        />
+      );
+    }
+  }
+
+  if (authLoading && (!showLanding || hasSessionHint)) {
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="min-h-screen bg-[#080D1A] flex items-center justify-center text-slate-300 gap-3"
-      >
-        <Loader2 className="w-5 h-5 animate-spin text-blue-500" aria-hidden="true" />
-        <span className="text-sm font-medium">Initializing CareerOS...</span>
-      </div>
+      <WorkspaceInitSkeleton
+        timedOut={initTimedOut}
+        error={initError}
+        onRetry={retryInitialization}
+        onTryDemo={() => enterDemoMode()}
+        onBackToLanding={() => setShowLanding(true)}
+      />
     );
   }
 

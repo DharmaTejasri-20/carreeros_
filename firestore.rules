@@ -56,10 +56,11 @@ service cloud.firestore {
           'userId', 'name', 'college', 'degree', 'branch', 'academicYear',
           'graduationTimeline', 'technicalSkills', 'skillConfidence', 'interests',
           'careerGoal', 'alternativeRoles', 'goalType', 'weeklyLearningHours',
-          'preferredLocation', 'existingProjects', 'experienceLevel',
-          'linkedinUrl', 'githubUrl', 'portfolioBio', 'resumeSummary',
-          'readinessScore', 'readinessHistory', 'first7DaysPlan',
-          'createdAt', 'updatedAt'
+          'preferredLocation', 'learningStyle', 'existingProjects', 'experienceLevel',
+          'linkedinUrl', 'githubUrl', 'portfolioBio', 'resumeSummary', 'resumeVersions',
+          'careerDiagnosis', 'lastActiveSession', 'weeklyReflections', 'studyStreak',
+          'notificationPreferences', 'readinessScore', 'readinessHistory',
+          'lastReadinessUpdate', 'first7DaysPlan', 'taskHistory', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -78,15 +79,24 @@ service cloud.firestore {
         && (!data.keys().hasAny(['goalType']) || data.goalType in ['Internship', 'Full-Time Job', 'Research / Grad School'])
         && (!data.keys().hasAny(['weeklyLearningHours']) || (data.weeklyLearningHours is number && data.weeklyLearningHours >= 1 && data.weeklyLearningHours <= 100))
         && (!data.keys().hasAny(['preferredLocation']) || (data.preferredLocation is string && data.preferredLocation.size() <= 120))
+        && (!data.keys().hasAny(['learningStyle']) || data.learningStyle in ['Hands-on Projects', 'Structured Courses', 'Reading & Docs', 'Guided Practice'])
         && (!data.keys().hasAny(['existingProjects']) || (data.existingProjects is string && data.existingProjects.size() <= 2000))
         && data.experienceLevel in ['Beginner', 'Intermediate', 'Advanced']
         && (!data.keys().hasAny(['linkedinUrl']) || (data.linkedinUrl is string && data.linkedinUrl.size() <= 300))
         && (!data.keys().hasAny(['githubUrl']) || (data.githubUrl is string && data.githubUrl.size() <= 300))
         && (!data.keys().hasAny(['portfolioBio']) || (data.portfolioBio is string && data.portfolioBio.size() <= 1500))
         && (!data.keys().hasAny(['resumeSummary']) || (data.resumeSummary is string && data.resumeSummary.size() <= 6000))
+        && (!data.keys().hasAny(['resumeVersions']) || (data.resumeVersions is list && data.resumeVersions.size() <= 10 && (data.resumeVersions.size() == 0 || data.resumeVersions[0] is map)))
+        && (!data.keys().hasAny(['careerDiagnosis']) || (data.careerDiagnosis is map && data.careerDiagnosis.size() <= 20))
+        && (!data.keys().hasAny(['lastActiveSession']) || (data.lastActiveSession is map && data.lastActiveSession.size() <= 10))
+        && (!data.keys().hasAny(['weeklyReflections']) || (data.weeklyReflections is list && data.weeklyReflections.size() <= 24 && (data.weeklyReflections.size() == 0 || data.weeklyReflections[0] is map)))
+        && (!data.keys().hasAny(['studyStreak']) || (data.studyStreak is map && data.studyStreak.size() <= 10))
+        && (!data.keys().hasAny(['notificationPreferences']) || (data.notificationPreferences is map && data.notificationPreferences.size() <= 15))
         && data.readinessScore is number && data.readinessScore >= 0 && data.readinessScore <= 100
         && (!data.keys().hasAny(['readinessHistory']) || (data.readinessHistory is list && data.readinessHistory.size() <= 24 && (data.readinessHistory.size() == 0 || data.readinessHistory[0] is map)))
+        && (!data.keys().hasAny(['lastReadinessUpdate']) || (data.lastReadinessUpdate is map && data.lastReadinessUpdate.size() <= 10))
         && (!data.keys().hasAny(['first7DaysPlan']) || (data.first7DaysPlan is list && data.first7DaysPlan.size() <= 7 && (data.first7DaysPlan.size() == 0 || data.first7DaysPlan[0] is map)))
+        && (!data.keys().hasAny(['taskHistory']) || (data.taskHistory is list && data.taskHistory.size() <= 30 && (data.taskHistory.size() == 0 || data.taskHistory[0] is map)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -118,16 +128,23 @@ service cloud.firestore {
           'targetRoleRequired', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'name', 'category', 'proficiency', 'status',
-          'targetRoleRequired', 'whyMatters', 'history', 'createdAt', 'updatedAt'
+          'userId', 'name', 'category', 'proficiency', 'targetLevel', 'status',
+          'targetRoleRequired', 'whyMatters', 'supportingEvidence',
+          'recommendedActivity', 'relatedProjectTitle', 'relatedJobRequirement',
+          'history', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && data.proficiency is number && data.proficiency >= 0 && data.proficiency <= 100
+        && (!data.keys().hasAny(['targetLevel']) || (data.targetLevel is number && data.targetLevel >= 0 && data.targetLevel <= 100))
         && data.status in ['Acquired', 'In Progress', 'Missing']
         && data.targetRoleRequired is bool
         && (!data.keys().hasAny(['whyMatters']) || (data.whyMatters is string && data.whyMatters.size() <= 400))
+        && (!data.keys().hasAny(['supportingEvidence']) || (data.supportingEvidence is string && data.supportingEvidence.size() <= 400))
+        && (!data.keys().hasAny(['recommendedActivity']) || (data.recommendedActivity is string && data.recommendedActivity.size() <= 300))
+        && (!data.keys().hasAny(['relatedProjectTitle']) || (data.relatedProjectTitle is string && data.relatedProjectTitle.size() <= 160))
+        && (!data.keys().hasAny(['relatedJobRequirement']) || (data.relatedJobRequirement is string && data.relatedJobRequirement.size() <= 200))
         && (!data.keys().hasAny(['history']) || (data.history is list && data.history.size() <= 24 && (data.history.size() == 0 || data.history[0] is map)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -160,19 +177,36 @@ service cloud.firestore {
           'status', 'aiGenerated', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'title', 'description', 'techStack', 'roadmapSteps',
-          'acceptanceCriteria', 'githubChecklist', 'githubUrl', 'liveDemoUrl',
+          'userId', 'title', 'description', 'careerPurpose', 'skillsDemonstrated',
+          'difficulty', 'estimatedTimeline', 'techStack', 'roadmapSteps',
+          'acceptanceCriteria', 'githubChecklist', 'readmeChecklist',
+          'testingChecklist', 'deploymentChecklist', 'portfolioDescription',
+          'interviewTalkingPoints', 'resumeBullets', 'proofSignals',
+          'proofStrengthScore', 'projectReviewNotes', 'githubUrl', 'liveDemoUrl',
           'status', 'aiGenerated', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.description is string && data.description.size() >= 5 && data.description.size() <= 1500
+        && (!data.keys().hasAny(['careerPurpose']) || (data.careerPurpose is string && data.careerPurpose.size() <= 400))
+        && (!data.keys().hasAny(['skillsDemonstrated']) || (data.skillsDemonstrated is list && data.skillsDemonstrated.size() <= 15 && (data.skillsDemonstrated.size() == 0 || (data.skillsDemonstrated[0] is string && data.skillsDemonstrated[0].size() <= 60))))
+        && (!data.keys().hasAny(['difficulty']) || data.difficulty in ['Beginner', 'Intermediate', 'Advanced'])
+        && (!data.keys().hasAny(['estimatedTimeline']) || (data.estimatedTimeline is string && data.estimatedTimeline.size() <= 80))
         && data.techStack is list && data.techStack.size() <= 15
         && (data.techStack.size() == 0 || (data.techStack[0] is string && data.techStack[0].size() <= 50))
         && data.roadmapSteps is list && data.roadmapSteps.size() <= 12
         && (data.roadmapSteps.size() == 0 || (data.roadmapSteps[0] is string && data.roadmapSteps[0].size() <= 300))
         && (!data.keys().hasAny(['acceptanceCriteria']) || (data.acceptanceCriteria is list && data.acceptanceCriteria.size() <= 10 && (data.acceptanceCriteria.size() == 0 || (data.acceptanceCriteria[0] is string && data.acceptanceCriteria[0].size() <= 300))))
         && (!data.keys().hasAny(['githubChecklist']) || (data.githubChecklist is list && data.githubChecklist.size() <= 10 && (data.githubChecklist.size() == 0 || data.githubChecklist[0] is map)))
+        && (!data.keys().hasAny(['readmeChecklist']) || (data.readmeChecklist is list && data.readmeChecklist.size() <= 10 && (data.readmeChecklist.size() == 0 || data.readmeChecklist[0] is map)))
+        && (!data.keys().hasAny(['testingChecklist']) || (data.testingChecklist is list && data.testingChecklist.size() <= 10 && (data.testingChecklist.size() == 0 || data.testingChecklist[0] is map)))
+        && (!data.keys().hasAny(['deploymentChecklist']) || (data.deploymentChecklist is list && data.deploymentChecklist.size() <= 10 && (data.deploymentChecklist.size() == 0 || data.deploymentChecklist[0] is map)))
+        && (!data.keys().hasAny(['portfolioDescription']) || (data.portfolioDescription is string && data.portfolioDescription.size() <= 1500))
+        && (!data.keys().hasAny(['interviewTalkingPoints']) || (data.interviewTalkingPoints is list && data.interviewTalkingPoints.size() <= 10 && (data.interviewTalkingPoints.size() == 0 || (data.interviewTalkingPoints[0] is string && data.interviewTalkingPoints[0].size() <= 400))))
+        && (!data.keys().hasAny(['resumeBullets']) || (data.resumeBullets is list && data.resumeBullets.size() <= 10 && (data.resumeBullets.size() == 0 || (data.resumeBullets[0] is string && data.resumeBullets[0].size() <= 400))))
+        && (!data.keys().hasAny(['proofSignals']) || (data.proofSignals is map && data.proofSignals.size() <= 12))
+        && (!data.keys().hasAny(['proofStrengthScore']) || (data.proofStrengthScore is number && data.proofStrengthScore >= 0 && data.proofStrengthScore <= 100))
+        && (!data.keys().hasAny(['projectReviewNotes']) || (data.projectReviewNotes is list && data.projectReviewNotes.size() <= 10 && (data.projectReviewNotes.size() == 0 || (data.projectReviewNotes[0] is string && data.projectReviewNotes[0].size() <= 400))))
         && (!data.keys().hasAny(['githubUrl']) || (data.githubUrl is string && data.githubUrl.size() <= 300))
         && (!data.keys().hasAny(['liveDemoUrl']) || (data.liveDemoUrl is string && data.liveDemoUrl.size() <= 300))
         && data.status in ['Planned', 'Building', 'Showcased']
@@ -187,20 +221,34 @@ service cloud.firestore {
           'tags', 'isDemo', 'saved', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'title', 'organizer', 'type', 'deadline', 'eligibility',
-          'location', 'difficulty', 'lastUpdated', 'freshnessLabel', 'status',
+          'userId', 'title', 'organizer', 'type', 'workMode', 'deadline', 'eligibility',
+          'location', 'difficulty', 'requiredSkills', 'preferredSkills',
+          'dateDiscovered', 'lastVerifiedDate', 'lastUpdated', 'freshnessLabel',
+          'matchReason', 'missingRequirements', 'recommendedPrepTasks',
+          'reminderDate', 'notes', 'rejectReason', 'status',
           'tags', 'url', 'isDemo', 'saved', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
         && data.organizer is string && data.organizer.size() >= 1 && data.organizer.size() <= 120
         && data.type in ['Hackathon', 'Competition', 'Workshop', 'Tech Event']
+        && (!data.keys().hasAny(['workMode']) || data.workMode in ['Remote', 'Onsite', 'Hybrid'])
         && data.deadline is string && data.deadline.size() >= 1 && data.deadline.size() <= 40
         && data.eligibility is string && data.eligibility.size() >= 1 && data.eligibility.size() <= 200
         && (!data.keys().hasAny(['location']) || (data.location is string && data.location.size() <= 120))
         && (!data.keys().hasAny(['difficulty']) || data.difficulty in ['Beginner', 'Intermediate', 'Advanced'])
+        && (!data.keys().hasAny(['requiredSkills']) || (data.requiredSkills is list && data.requiredSkills.size() <= 15 && (data.requiredSkills.size() == 0 || (data.requiredSkills[0] is string && data.requiredSkills[0].size() <= 60))))
+        && (!data.keys().hasAny(['preferredSkills']) || (data.preferredSkills is list && data.preferredSkills.size() <= 15 && (data.preferredSkills.size() == 0 || (data.preferredSkills[0] is string && data.preferredSkills[0].size() <= 60))))
+        && (!data.keys().hasAny(['dateDiscovered']) || (data.dateDiscovered is string && data.dateDiscovered.size() <= 40))
+        && (!data.keys().hasAny(['lastVerifiedDate']) || (data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 40))
         && (!data.keys().hasAny(['lastUpdated']) || (data.lastUpdated is string && data.lastUpdated.size() <= 40))
         && (!data.keys().hasAny(['freshnessLabel']) || (data.freshnessLabel is string && data.freshnessLabel.size() <= 60))
+        && (!data.keys().hasAny(['matchReason']) || (data.matchReason is string && data.matchReason.size() <= 400))
+        && (!data.keys().hasAny(['missingRequirements']) || (data.missingRequirements is list && data.missingRequirements.size() <= 10 && (data.missingRequirements.size() == 0 || (data.missingRequirements[0] is string && data.missingRequirements[0].size() <= 160))))
+        && (!data.keys().hasAny(['recommendedPrepTasks']) || (data.recommendedPrepTasks is list && data.recommendedPrepTasks.size() <= 10 && (data.recommendedPrepTasks.size() == 0 || (data.recommendedPrepTasks[0] is string && data.recommendedPrepTasks[0].size() <= 200))))
+        && (!data.keys().hasAny(['reminderDate']) || (data.reminderDate is string && data.reminderDate.size() <= 40))
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 1000))
+        && (!data.keys().hasAny(['rejectReason']) || (data.rejectReason is string && data.rejectReason.size() <= 300))
         && (!data.keys().hasAny(['status']) || data.status in ['New', 'Saved', 'Applied', 'Rejected'])
         && data.tags is list && data.tags.size() <= 10
         && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 50))
@@ -217,16 +265,33 @@ service cloud.firestore {
           'isDemo', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'company', 'role', 'type', 'location', 'matchScore',
-          'status', 'notes', 'tailoredResume', 'coverLetter',
-          'interviewFeedbackHistory', 'isDemo', 'createdAt', 'updatedAt'
+          'userId', 'company', 'role', 'type', 'location', 'workMode',
+          'deadline', 'requiredSkills', 'preferredSkills', 'eligibility',
+          'sourceUrl', 'dateDiscovered', 'lastVerifiedDate', 'matchScore',
+          'matchReason', 'missingRequirements', 'recommendedPrepTasks',
+          'reminderDate', 'attachedResumeVersionId', 'status', 'notes',
+          'tailoredResume', 'coverLetter', 'interviewFeedbackHistory',
+          'isDemo', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == request.auth.uid
         && data.company is string && data.company.size() >= 1 && data.company.size() <= 120
         && data.role is string && data.role.size() >= 2 && data.role.size() <= 140
         && data.type in ['Internship', 'Full-Time', 'Co-op']
         && (!data.keys().hasAny(['location']) || (data.location is string && data.location.size() <= 100))
+        && (!data.keys().hasAny(['workMode']) || data.workMode in ['Remote', 'Onsite', 'Hybrid'])
+        && (!data.keys().hasAny(['deadline']) || (data.deadline is string && data.deadline.size() <= 40))
+        && (!data.keys().hasAny(['requiredSkills']) || (data.requiredSkills is list && data.requiredSkills.size() <= 15 && (data.requiredSkills.size() == 0 || (data.requiredSkills[0] is string && data.requiredSkills[0].size() <= 60))))
+        && (!data.keys().hasAny(['preferredSkills']) || (data.preferredSkills is list && data.preferredSkills.size() <= 15 && (data.preferredSkills.size() == 0 || (data.preferredSkills[0] is string && data.preferredSkills[0].size() <= 60))))
+        && (!data.keys().hasAny(['eligibility']) || (data.eligibility is string && data.eligibility.size() <= 200))
+        && (!data.keys().hasAny(['sourceUrl']) || (data.sourceUrl is string && data.sourceUrl.size() <= 300))
+        && (!data.keys().hasAny(['dateDiscovered']) || (data.dateDiscovered is string && data.dateDiscovered.size() <= 40))
+        && (!data.keys().hasAny(['lastVerifiedDate']) || (data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 40))
         && data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100
+        && (!data.keys().hasAny(['matchReason']) || (data.matchReason is string && data.matchReason.size() <= 400))
+        && (!data.keys().hasAny(['missingRequirements']) || (data.missingRequirements is list && data.missingRequirements.size() <= 10 && (data.missingRequirements.size() == 0 || (data.missingRequirements[0] is string && data.missingRequirements[0].size() <= 160))))
+        && (!data.keys().hasAny(['recommendedPrepTasks']) || (data.recommendedPrepTasks is list && data.recommendedPrepTasks.size() <= 10 && (data.recommendedPrepTasks.size() == 0 || (data.recommendedPrepTasks[0] is string && data.recommendedPrepTasks[0].size() <= 200))))
+        && (!data.keys().hasAny(['reminderDate']) || (data.reminderDate is string && data.reminderDate.size() <= 40))
+        && (!data.keys().hasAny(['attachedResumeVersionId']) || (data.attachedResumeVersionId is string && data.attachedResumeVersionId.size() <= 100))
         && data.status in ['Saved', 'Applied', 'Interviewing', 'Offer', 'Rejected', 'Archived']
         && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 1000))
         && (!data.keys().hasAny(['tailoredResume']) || (data.tailoredResume is string && data.tailoredResume.size() <= 5000))
@@ -298,16 +363,26 @@ service cloud.firestore {
             'name', 'college', 'degree', 'branch', 'academicYear', 'graduationTimeline',
             'technicalSkills', 'skillConfidence', 'interests', 'careerGoal',
             'alternativeRoles', 'goalType', 'weeklyLearningHours', 'preferredLocation',
-            'existingProjects', 'experienceLevel', 'readinessScore', 'readinessHistory', 'updatedAt'
+            'learningStyle', 'existingProjects', 'experienceLevel',
+            'careerDiagnosis', 'notificationPreferences',
+            'readinessScore', 'readinessHistory', 'lastReadinessUpdate', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'linkedinUrl', 'githubUrl', 'portfolioBio', 'resumeSummary', 'readinessScore', 'readinessHistory', 'updatedAt'
+            'linkedinUrl', 'githubUrl', 'portfolioBio', 'resumeSummary', 'resumeVersions',
+            'readinessScore', 'readinessHistory', 'lastReadinessUpdate', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'first7DaysPlan', 'readinessScore', 'readinessHistory', 'updatedAt'
+            'first7DaysPlan', 'taskHistory', 'studyStreak', 'weeklyLearningHours',
+            'readinessScore', 'readinessHistory', 'lastReadinessUpdate', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'readinessScore', 'readinessHistory', 'updatedAt'
+            'readinessScore', 'readinessHistory', 'lastReadinessUpdate', 'taskHistory', 'studyStreak', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastActiveSession', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'careerDiagnosis', 'weeklyReflections', 'notificationPreferences', 'studyStreak', 'resumeVersions', 'updatedAt'
           ])
         );
       allow delete: if isValidId(userId) && isOwner(userId);
@@ -354,7 +429,12 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'proficiency', 'status', 'targetRoleRequired', 'whyMatters', 'history', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'proficiency', 'targetLevel', 'status',
+          'targetRoleRequired', 'whyMatters', 'supportingEvidence',
+          'recommendedActivity', 'relatedProjectTitle', 'relatedJobRequirement',
+          'history', 'updatedAt'
+        ]);
       allow delete: if isValidId(skillId) && isSignedIn() && existing().userId == request.auth.uid;
     }
 
@@ -397,8 +477,20 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'githubUrl', 'liveDemoUrl', 'githubChecklist', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'techStack', 'roadmapSteps', 'acceptanceCriteria', 'githubChecklist', 'githubUrl', 'liveDemoUrl', 'status', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'githubUrl', 'liveDemoUrl', 'githubChecklist', 'readmeChecklist',
+            'testingChecklist', 'deploymentChecklist', 'proofSignals', 'proofStrengthScore',
+            'projectReviewNotes', 'portfolioDescription', 'interviewTalkingPoints',
+            'resumeBullets', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'careerPurpose', 'skillsDemonstrated', 'difficulty',
+            'estimatedTimeline', 'techStack', 'roadmapSteps', 'acceptanceCriteria',
+            'githubChecklist', 'readmeChecklist', 'testingChecklist', 'deploymentChecklist',
+            'portfolioDescription', 'interviewTalkingPoints', 'resumeBullets',
+            'proofSignals', 'proofStrengthScore', 'projectReviewNotes',
+            'githubUrl', 'liveDemoUrl', 'status', 'updatedAt'
+          ])
         );
       allow delete: if isValidId(projectId) && isSignedIn() && existing().userId == request.auth.uid;
     }
@@ -420,7 +512,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['saved', 'status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['saved', 'status', 'notes', 'rejectReason', 'reminderDate', 'updatedAt']);
       allow delete: if isValidId(opportunityId) && isSignedIn() && existing().userId == request.auth.uid;
     }
 
@@ -443,8 +535,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'matchScore', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['tailoredResume', 'coverLetter', 'interviewFeedbackHistory', 'notes', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'matchScore', 'reminderDate', 'attachedResumeVersionId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['tailoredResume', 'coverLetter', 'interviewFeedbackHistory', 'notes', 'reminderDate', 'attachedResumeVersionId', 'updatedAt'])
         );
       allow delete: if isValidId(applicationId) && isSignedIn() && existing().userId == request.auth.uid;
     }

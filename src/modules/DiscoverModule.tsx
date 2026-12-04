@@ -2,30 +2,50 @@ import React, { useState } from 'react';
 import { Check, Compass, Loader2, Plus, Sparkles, TrendingUp } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import { runCareerDiscovery } from '../lib/api';
+import { buildDefaultCareerDiagnosis } from '../lib/demoSeed';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
+import { AiSetupNotice, ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
 import type { CareerDiscoveryResult } from '../types/career';
 
 export function DiscoverModule() {
-  const { profile, updateProfileFields, addAchievement } = useCareer();
+  const {
+    profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
+    updateProfileFields,
+    addAchievement,
+    updateLastActiveSession,
+  } = useCareer();
   const [focusPrompt, setFocusPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<CareerDiscoveryResult | null>(null);
+  const [isDemoAi, setIsDemoAi] = useState(false);
   const [adoptedRole, setAdoptedRole] = useState<string | null>(null);
   const [compareRoles, setCompareRoles] = useState<string[]>([]);
 
   if (!profile) return null;
 
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+
   const handleAssess = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (aiUnavailable) return;
     setLoading(true);
     setError(null);
     setAdoptedRole(null);
     try {
-      const data = await runCareerDiscovery(profile, focusPrompt);
+      const data = await runCareerDiscovery(profile, focusPrompt, { isDemoMode });
+      setIsDemoAi(Boolean(data.isDemoResult || isDemoMode));
       setResult(data);
       setCompareRoles(data.recommendations.slice(0, 2).map((r) => r.role));
+      await updateLastActiveSession({
+        module: 'discover',
+        label: 'Evaluated Career Fit',
+        detail: `${profile.careerGoal} & alternatives`,
+      });
     } catch (err) {
       setError(err);
     } finally {
@@ -41,6 +61,11 @@ export function DiscoverModule() {
       category: 'Discover',
       description: `Selected ${role} as primary CareerOS target trajectory.`,
       points: 40,
+    });
+    await updateLastActiveSession({
+      module: 'discover',
+      label: 'Updated Primary Career Goal',
+      detail: role,
     });
   };
 
@@ -107,7 +132,7 @@ export function DiscoverModule() {
           />
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || aiUnavailable}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Compass className="w-4 h-4" aria-hidden="true" />}
@@ -115,10 +140,65 @@ export function DiscoverModule() {
           </button>
         </div>
 
+        <AiSetupNotice
+          aiConfigured={apiHealth.aiConfigured}
+          checking={apiHealth.checking}
+          isDemoMode={isDemoMode}
+          onRecheck={recheckApiHealth}
+          onTryDemo={() => enterDemoMode()}
+          compact
+        />
+
         {error ? <ErrorRetryCard error={error} onRetry={() => handleAssess()} /> : null}
       </form>
 
       {loading && <ModuleSkeleton rows={2} />}
+
+      {(() => {
+        const diag = profile.careerDiagnosis ?? buildDefaultCareerDiagnosis(profile);
+        return (
+          <section
+            aria-label="Career Diagnosis Summary"
+            className="glass-surface rounded-xl p-5 space-y-4 border border-slate-800/90"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono text-blue-400">Baseline Career Diagnosis</p>
+                <h2 className="font-display text-base font-semibold text-white mt-0.5">
+                  Target: {diag.recommendedTargetRole} · Est. {diag.estimatedTimeToInternshipReady}
+                </h2>
+              </div>
+              <span className="text-xs font-mono text-emerald-300">
+                Readiness Baseline: {diag.currentReadinessScore}/100
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              <strong className="text-slate-200">Why this recommendation? </strong>
+              {diag.whyThisRecommendation}
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="rounded-lg bg-slate-950/60 border border-slate-800 p-3.5 space-y-1.5">
+                <p className="font-semibold text-emerald-300">Strongest Existing Skills</p>
+                <p className="text-slate-300">
+                  {diag.strongestExistingSkills.join(' · ') || profile.technicalSkills.join(' · ')}
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-950/60 border border-slate-800 p-3.5 space-y-1.5">
+                <p className="font-semibold text-amber-300">Top 3 Priority Gaps</p>
+                <ul className="space-y-1 text-slate-300">
+                  {diag.top3SkillGaps.slice(0, 3).map((g) => (
+                    <li key={g.skill}>
+                      · <strong className="text-white">{g.skill}</strong> ({g.priority}) — {g.whyItMatters}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {!result && !loading && (
         <div className="glass-surface rounded-xl p-8 text-center space-y-3">
@@ -140,6 +220,7 @@ export function DiscoverModule() {
             onRegenerate={() => handleAssess()}
             regenerating={loading}
             sourceModule="discover"
+            isDemoResult={isDemoAi}
           />
 
           <div className="glass-elevated rounded-xl p-6 space-y-4">

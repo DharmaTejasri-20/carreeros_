@@ -61,14 +61,23 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function testConnection(): Promise<void> {
+export async function checkFirebaseConnection(): Promise<{ ok: boolean; error?: string }> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    return { ok: true };
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('the client is offline') || msg.includes('unavailable')) {
       console.error('Please check your Firebase configuration: client is offline.');
+      return { ok: false, error: 'Firebase Firestore client is offline or unreachable.' };
     }
+    // Missing document ('permission-denied' on test doc or 'not-found') still proves network reachability to Firestore
+    return { ok: true };
   }
+}
+
+export async function testConnection(): Promise<void> {
+  await checkFirebaseConnection();
 }
 
 testConnection();

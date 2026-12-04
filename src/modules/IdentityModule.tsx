@@ -4,15 +4,18 @@ import {
   Download,
   FileCheck2,
   Loader2,
+  Plus,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import { runIdentityAudit } from '../lib/api';
+import { buildDefaultResumeVersions } from '../lib/demoSeed';
 import { trackEvent } from '../lib/analytics';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { ErrorRetryCard } from '../components/StateNotice';
-import type { IdentityAuditResult } from '../types/career';
+import { AiSetupNotice, DemoAiBanner, ErrorRetryCard } from '../components/StateNotice';
+import type { IdentityAuditResult, ResumeBulletDiff, ResumeVersion } from '../types/career';
 
 function downloadTextFile(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -27,12 +30,42 @@ function downloadTextFile(filename: string, content: string, mimeType: string) {
 }
 
 export function IdentityModule() {
-  const { profile, projects, updateProfileFields, addAchievement } = useCareer();
+  const {
+    profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
+    projects,
+    updateProfileFields,
+    applyResumeVersion,
+    respondToBulletDiff,
+    addAchievement,
+  } = useCareer();
 
-  const [resumeSummary, setResumeSummary] = useState(profile?.resumeSummary || '');
+  const existingVersions =
+    profile?.resumeVersions && profile.resumeVersions.length > 0
+      ? profile.resumeVersions
+      : profile
+        ? buildDefaultResumeVersions(profile, projects)
+        : [];
+
+  const [activeVersionId, setActiveVersionId] = useState<string>(existingVersions[0]?.id || 'rv-primary');
+  const activeVersion =
+    existingVersions.find((v) => v.id === activeVersionId) || existingVersions[0];
+
+  const [resumeSummary, setResumeSummary] = useState(
+    activeVersion?.tailoredResume || profile?.resumeSummary || ''
+  );
+  const [jobDescription, setJobDescription] = useState(activeVersion?.jobDescription || '');
+  const [newTrackName, setNewTrackName] = useState('');
+  const [showNewTrack, setShowNewTrack] = useState(false);
+
   const [linkedinUrl, setLinkedinUrl] = useState(profile?.linkedinUrl || '');
   const [githubUrl, setGithubUrl] = useState(profile?.githubUrl || '');
-  const [portfolioBio, setPortfolioBio] = useState(profile?.portfolioBio || '');
+  const [portfolioBio, setPortfolioBio] = useState(
+    activeVersion?.portfolioBio || profile?.portfolioBio || ''
+  );
 
   const [auditing, setAuditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,9 +73,47 @@ export function IdentityModule() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [audit, setAudit] = useState<IdentityAuditResult | null>(null);
+  const [isDemoAi, setIsDemoAi] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!profile) return null;
+
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+
+  const handleSelectTrack = (ver: ResumeVersion) => {
+    setActiveVersionId(ver.id);
+    setResumeSummary(ver.tailoredResume || profile.resumeSummary || '');
+    setJobDescription(ver.jobDescription || '');
+    setPortfolioBio(ver.portfolioBio || profile.portfolioBio || '');
+    setAudit(null);
+  };
+
+  const handleCreateTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const role = newTrackName.trim();
+    if (!role) return;
+    const newVer: ResumeVersion = {
+      id: `rv-${Date.now()}`,
+      roleTrack: role,
+      jobDescription: `Target ${role} internship / entry-level engineering track.`,
+      tailoredResume: resumeSummary || profile.resumeSummary || '',
+      atsMatchScore: 68,
+      missingKeywords: [],
+      weakBullets: [],
+      bulletDiffs: [],
+      projectEvidenceIds: projects.slice(0, 2).map((p) => p.id),
+      linkedinHeadline: `${profile.academicYear} ${profile.branch} Student | Aspiring ${role}`,
+      linkedinAbout: portfolioBio || profile.portfolioBio || '',
+      portfolioBio: portfolioBio || profile.portfolioBio || '',
+      interviewIntro: `I'm ${profile.name}, targeting ${role} with hands-on proof in ${profile.technicalSkills.slice(0, 3).join(', ')}.`,
+      updatedAt: new Date().toISOString(),
+    };
+    await applyResumeVersion(newVer);
+    setActiveVersionId(newVer.id);
+    setJobDescription(newVer.jobDescription);
+    setNewTrackName('');
+    setShowNewTrack(false);
+  };
 
   const handleSaveIdentity = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +127,15 @@ export function IdentityModule() {
         githubUrl: githubUrl.trim(),
         portfolioBio: portfolioBio.trim(),
       });
+      if (activeVersion) {
+        await applyResumeVersion({
+          ...activeVersion,
+          tailoredResume: resumeSummary.trim(),
+          jobDescription: jobDescription.trim(),
+          portfolioBio: portfolioBio.trim(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
       setSavedNotice(true);
     } catch (err) {
       setError(err);
@@ -94,15 +174,39 @@ export function IdentityModule() {
   };
 
   const handleRunAudit = async () => {
+    if (aiUnavailable) return;
     setAuditing(true);
     setError(null);
     try {
-      const res = await runIdentityAudit(profile, resumeSummary, githubUrl);
+      const res = await runIdentityAudit(profile, resumeSummary, githubUrl, {
+        isDemoMode,
+        roleTrack: activeVersion?.roleTrack || profile.careerGoal,
+        jobDescription: jobDescription.trim() || undefined,
+      });
+      setIsDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setAudit(res);
       trackEvent('resume_audit_completed', { atsScore: res.atsScore });
-      if (!portfolioBio.trim() && res.professionalBio) {
-        setPortfolioBio(res.professionalBio);
+
+      if (activeVersion) {
+        const nextDiffs: ResumeBulletDiff[] =
+          res.bulletDiffs && res.bulletDiffs.length > 0
+            ? res.bulletDiffs.map((d) => ({ ...d, status: 'pending' }))
+            : activeVersion.bulletDiffs;
+        await applyResumeVersion({
+          ...activeVersion,
+          tailoredResume: resumeSummary.trim() || activeVersion.tailoredResume,
+          jobDescription: jobDescription.trim(),
+          atsMatchScore: res.atsScore,
+          missingKeywords: res.missingKeywords || [],
+          weakBullets: res.weakBullets || [],
+          bulletDiffs: nextDiffs,
+          linkedinHeadline: res.linkedinHeadline || activeVersion.linkedinHeadline,
+          linkedinAbout: res.linkedinSummary || activeVersion.linkedinAbout,
+          interviewIntro: res.interviewIntro || activeVersion.interviewIntro,
+          updatedAt: new Date().toISOString(),
+        });
       }
+
       await addAchievement({
         title: `ATS Identity Audit (${res.atsScore}/100)`,
         category: 'Identity',
@@ -213,7 +317,7 @@ export function IdentityModule() {
           <button
             type="button"
             onClick={handleRunAudit}
-            disabled={auditing}
+            disabled={auditing || aiUnavailable}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
           >
             {auditing ? (
@@ -226,6 +330,15 @@ export function IdentityModule() {
         </div>
       </div>
 
+      <AiSetupNotice
+        aiConfigured={apiHealth.aiConfigured}
+        checking={apiHealth.checking}
+        isDemoMode={isDemoMode}
+        onRecheck={recheckApiHealth}
+        onTryDemo={() => enterDemoMode()}
+        compact
+      />
+
       {error ? (
         <ErrorRetryCard
           error={error}
@@ -233,6 +346,53 @@ export function IdentityModule() {
           onRetry={handleRunAudit}
         />
       ) : null}
+
+      {/* Role Track Switcher (Multi-Version Resumes) */}
+      <div className="cos-card rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Role resume tracks">
+            <span className="text-xs font-medium text-slate-400 mr-1">Resume Role Track:</span>
+            {existingVersions.map((ver) => (
+              <button
+                key={ver.id}
+                type="button"
+                aria-pressed={activeVersion?.id === ver.id}
+                onClick={() => handleSelectTrack(ver)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                  activeVersion?.id === ver.id
+                    ? 'bg-blue-600/25 border-blue-500 text-white'
+                    : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                {ver.roleTrack} · {ver.atsMatchScore}%
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowNewTrack((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-xs text-slate-200"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            New Role Track
+          </button>
+        </div>
+
+        {showNewTrack && (
+          <form onSubmit={handleCreateTrack} className="flex flex-wrap items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={newTrackName}
+              onChange={(e) => setNewTrackName(e.target.value)}
+              placeholder="e.g., Backend Platform Engineer"
+              className="cos-input px-3 py-1.5 rounded-lg text-xs flex-1 min-w-[200px]"
+            />
+            <button type="submit" className="cos-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold">
+              Add Track
+            </button>
+          </form>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Identity Editor */}
@@ -274,6 +434,20 @@ export function IdentityModule() {
                 className="w-full px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-xs text-white"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="identity-jd" className="block text-xs font-medium text-slate-300 mb-1">
+              Target Job Description ({activeVersion?.roleTrack || profile.careerGoal})
+            </label>
+            <textarea
+              id="identity-jd"
+              rows={2}
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              placeholder="Paste target job description or required stack for this role track..."
+              className="w-full px-3.5 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-xs text-white"
+            />
           </div>
 
           <div>
@@ -357,14 +531,17 @@ export function IdentityModule() {
         <div className="lg:col-span-6 space-y-6">
           {audit ? (
             <div className="space-y-4">
-              {audit.grounding && (
+              {audit.grounding ? (
                 <AiGroundingCard
                   title="Why this ATS & identity feedback"
                   grounding={audit.grounding}
                   onRegenerate={handleRunAudit}
                   regenerating={auditing}
                   sourceModule="identity"
+                  isDemoResult={isDemoAi}
                 />
+              ) : (
+                isDemoAi && <DemoAiBanner />
               )}
 
               <div className="glass-elevated rounded-xl p-6 space-y-5">
@@ -406,6 +583,71 @@ export function IdentityModule() {
                     ))}
                   </ul>
                 </div>
+
+                {activeVersion && activeVersion.bulletDiffs.length > 0 && (
+                  <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                    <p className="text-xs font-semibold text-blue-300">
+                      Proposed Bullet Diffs (Explicit Accept / Reject — never silently overwritten)
+                    </p>
+                    {activeVersion.bulletDiffs.map((diff) => (
+                      <div key={diff.id} className="cos-inset rounded-xl p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Supports: {diff.supportedRequirement}
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold capitalize ${
+                              diff.status === 'accepted'
+                                ? 'text-emerald-300'
+                                : diff.status === 'rejected'
+                                  ? 'text-slate-400'
+                                  : 'text-amber-300'
+                            }`}
+                          >
+                            {diff.status}
+                          </span>
+                        </div>
+                        <p className="text-rose-200/80 line-through">Original: {diff.originalText}</p>
+                        <p className="text-emerald-200">Suggested: {diff.suggestedText}</p>
+                        <p className="text-slate-400">Why changed: {diff.whyChanged}</p>
+                        {diff.status === 'pending' && (
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await respondToBulletDiff(activeVersion.id, diff.id, 'accepted');
+                                setResumeSummary((prev) =>
+                                  prev.includes(diff.originalText)
+                                    ? prev.replace(diff.originalText, diff.suggestedText)
+                                    : `${prev}\n${diff.suggestedText}`.trim()
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 font-medium"
+                            >
+                              <Check className="w-3 h-3" aria-hidden="true" />
+                              Accept Change
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => respondToBulletDiff(activeVersion.id, diff.id, 'rejected')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300"
+                            >
+                              <X className="w-3 h-3" aria-hidden="true" />
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {audit.interviewIntro && (
+                  <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 space-y-1">
+                    <p className="text-[11px] font-semibold text-blue-300">30-Second Interview Intro</p>
+                    <p className="text-xs text-slate-200 leading-relaxed">{audit.interviewIntro}</p>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-blue-400">Recommended LinkedIn Headline</p>
@@ -454,30 +696,78 @@ export function IdentityModule() {
               </div>
             </div>
           ) : (
-            <div className="glass-surface rounded-xl p-6 space-y-4">
-              <h2 className="font-display text-lg font-semibold text-white">
-                Portfolio Builder Preview
-              </h2>
-              <div className="p-5 rounded-xl bg-[#080D1A] border border-slate-800 space-y-3">
-                <div>
-                  <h3 className="font-display text-xl font-bold text-white">{profile.name}</h3>
-                  <p className="text-xs text-blue-400 mt-0.5">
-                    {profile.degree} {profile.branch} · {profile.college}
-                  </p>
-                </div>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {portfolioBio ||
-                    'Add a professional bio or click "Run ATS & Identity Audit" to generate one.'}
-                </p>
-                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                  <p className="text-xs font-semibold text-slate-400">
-                    Featured Projects ({projects.length})
-                  </p>
-                  {projects.slice(0, 3).map((p) => (
-                    <p key={p.id} className="text-xs text-slate-200">
-                      · {p.title} ({p.techStack.slice(0, 3).join(', ')})
-                    </p>
+            <div className="space-y-5">
+              {activeVersion && activeVersion.bulletDiffs.length > 0 && (
+                <div className="glass-surface rounded-xl p-6 space-y-3">
+                  <h2 className="font-display text-base font-semibold text-white">
+                    {activeVersion.roleTrack} · Saved Bullet Diffs
+                  </h2>
+                  {activeVersion.bulletDiffs.map((diff) => (
+                    <div key={diff.id} className="cos-inset rounded-xl p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">{diff.supportedRequirement}</span>
+                        <span className="text-[11px] font-medium capitalize text-amber-300">{diff.status}</span>
+                      </div>
+                      <p className="text-rose-200/80 line-through">Original: {diff.originalText}</p>
+                      <p className="text-emerald-200">Suggested: {diff.suggestedText}</p>
+                      <p className="text-slate-400">{diff.whyChanged}</p>
+                      {diff.status === 'pending' && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await respondToBulletDiff(activeVersion.id, diff.id, 'accepted');
+                              setResumeSummary((prev) =>
+                                prev.includes(diff.originalText)
+                                  ? prev.replace(diff.originalText, diff.suggestedText)
+                                  : `${prev}\n${diff.suggestedText}`.trim()
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 font-medium"
+                          >
+                            <Check className="w-3 h-3" aria-hidden="true" />
+                            Accept Change
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondToBulletDiff(activeVersion.id, diff.id, 'rejected')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300"
+                          >
+                            <X className="w-3 h-3" aria-hidden="true" />
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ))}
+                </div>
+              )}
+
+              <div className="glass-surface rounded-xl p-6 space-y-4">
+                <h2 className="font-display text-lg font-semibold text-white">
+                  Portfolio Builder Preview
+                </h2>
+                <div className="p-5 rounded-xl bg-[#080D1A] border border-slate-800 space-y-3">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-white">{profile.name}</h3>
+                    <p className="text-xs text-blue-400 mt-0.5">
+                      {profile.degree} {profile.branch} · {profile.college}
+                    </p>
+                  </div>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    {portfolioBio ||
+                      'Add a professional bio or click "Run ATS & Identity Audit" to generate one.'}
+                  </p>
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                    <p className="text-xs font-semibold text-slate-400">
+                      Featured Projects ({projects.length})
+                    </p>
+                    {projects.slice(0, 3).map((p) => (
+                      <p key={p.id} className="text-xs text-slate-200">
+                        · {p.title} ({p.techStack.slice(0, 3).join(', ')})
+                      </p>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

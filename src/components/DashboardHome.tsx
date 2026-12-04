@@ -1,25 +1,38 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpRight,
+  Award,
   Check,
   CheckCircle2,
   Circle,
   Clock,
   Edit3,
+  Flame,
   FolderGit2,
+  History,
   Map,
   Play,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
+  Undo2,
   X,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
-import { computeReadinessScoreBreakdown } from '../lib/demoSeed';
+import {
+  buildDefaultCareerDiagnosis,
+  computeCareerMilestones,
+  computeReadinessDimensionsV2,
+  computeReadinessScoreBreakdown,
+  READINESS_CATEGORY_EXPLANATIONS,
+} from '../lib/demoSeed';
 import { generateAiRoadmap } from '../lib/api';
+import type { TimeBudgetMode } from '../types/career';
 import { CareerDnaGraph } from './CareerDnaGraph';
-import { ErrorRetryCard } from './StateNotice';
+import { AiSetupNotice, ConfirmDialog, DemoAiBanner, ErrorRetryCard } from './StateNotice';
 
 const ReadinessTrendChart = lazy(() =>
   import('./DashboardCharts').then((m) => ({ default: m.ReadinessTrendChart }))
@@ -28,9 +41,37 @@ const SkillProficiencyChart = lazy(() =>
   import('./DashboardCharts').then((m) => ({ default: m.SkillProficiencyChart }))
 );
 
+function formatTimestamp(iso?: string): string {
+  if (!iso) return 'Just now';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+const TIME_BUDGET_OPTIONS: Array<{
+  mode: TimeBudgetMode;
+  label: string;
+  maxMinutes: number;
+  helper: string;
+}> = [
+  { mode: '15m', label: '15 min', maxMinutes: 15, helper: 'Quick win' },
+  { mode: '30m', label: '30 min', maxMinutes: 35, helper: 'Focused sprint' },
+  { mode: '60m', label: '1 hour', maxMinutes: 65, helper: 'Build block' },
+  { mode: 'deep', label: 'Deep Work', maxMinutes: 240, helper: 'Full execution' },
+];
+
 export function DashboardHome() {
   const {
     profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
     roadmaps,
     skills,
     courses,
@@ -39,14 +80,19 @@ export function DashboardHome() {
     applications,
     achievements,
     setActiveModule,
+    timeBudget,
+    setTimeBudget,
     toggleDailyTask,
     startDailyTask,
     completeDailyTask,
+    undoDailyTask,
     editDailyTask,
     postponeDailyTask,
     dismissDailyTask,
     saveRoadmap,
     toggleFirst7DayItem,
+    saveWeeklyReflection,
+    triggerMissedTaskRecovery,
   } = useCareer();
 
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -55,7 +101,21 @@ export function DashboardHome() {
   const [editCriteria, setEditCriteria] = useState('');
   const [regenerating, setRegenerating] = useState(false);
   const [regenError, setRegenError] = useState<unknown>(null);
+  const [regenDemoNotice, setRegenDemoNotice] = useState(false);
   const [show7Days, setShow7Days] = useState(false);
+  const [showDiagnosis, setShowDiagnosis] = useState(false);
+  const [showAllDimensions, setShowAllDimensions] = useState(false);
+  const [showReflectionForm, setShowReflectionForm] = useState(false);
+  const [reflectionConfidence, setReflectionConfidence] = useState(4);
+  const [reflectionWorkedWell, setReflectionWorkedWell] = useState('');
+  const [reflectionBlocker, setReflectionBlocker] = useState('');
+  const [reflectionNextFocus, setReflectionNextFocus] = useState('');
+  const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
+  const [confirmDismissTask, setConfirmDismissTask] = useState<{
+    roadmapId: string;
+    taskId: string;
+    title: string;
+  } | null>(null);
 
   const skillChartData = useMemo(
     () =>
@@ -70,20 +130,57 @@ export function DashboardHome() {
 
   const activeRoadmap = roadmaps[0];
   const visibleTasks = (activeRoadmap?.dailyTasks || []).filter((t) => t.status !== 'dismissed');
+  const budgetConfig = TIME_BUDGET_OPTIONS.find((b) => b.mode === timeBudget) || TIME_BUDGET_OPTIONS[1];
+  const uncompletedActive = visibleTasks.filter((t) => !t.completed && t.status !== 'postponed');
+  const postponedTasks = visibleTasks.filter((t) => t.status === 'postponed' && !t.completed);
+
   const heroTask =
-    visibleTasks.find((t) => !t.completed && t.status !== 'postponed') ||
+    uncompletedActive.find((t) => t.estimatedMinutes <= budgetConfig.maxMinutes) ||
+    uncompletedActive[0] ||
     visibleTasks.find((t) => !t.completed) ||
     visibleTasks[0];
-  const secondaryTasks = visibleTasks.filter((t) => t.id !== heroTask?.id).slice(0, 3);
+  const secondaryTasks = visibleTasks.filter((t) => t.id !== heroTask?.id).slice(0, 2);
+  const queuedSessionTasks = [heroTask, ...secondaryTasks].filter(Boolean);
+  const sessionEstimatedMinutes = queuedSessionTasks.reduce(
+    (sum, t) => sum + (t?.estimatedMinutes || 0),
+    0
+  );
+  const skillsInvolved = Array.from(
+    new Set(
+      queuedSessionTasks
+        .map((t) => t?.requiredSkill)
+        .filter((v): v is string => Boolean(v && v.trim()))
+    )
+  );
 
   const breakdown = computeReadinessScoreBreakdown({ profile, skills, roadmaps, projects });
+  const readinessDimensions = computeReadinessDimensionsV2({
+    profile,
+    skills,
+    roadmaps,
+    projects,
+    applications,
+  });
+  const careerMilestones = computeCareerMilestones({
+    profile,
+    skills,
+    projects,
+    applications,
+  });
+  const achievedMilestonesCount = careerMilestones.filter((m) => m.achieved).length;
+  const diagnosis = profile.careerDiagnosis || buildDefaultCareerDiagnosis(profile);
+
   const readinessTrend =
     profile.readinessHistory && profile.readinessHistory.length >= 2
       ? profile.readinessHistory
       : [
-          { date: 'Start', score: Math.max(20, profile.readinessScore - 10) },
+          { date: 'Start', score: Math.max(20, profile.readinessScore - 8) },
           { date: 'Now', score: profile.readinessScore },
         ];
+
+  const lastUpdate = profile.lastReadinessUpdate;
+  const previousScore = lastUpdate?.previousScore ?? profile.readinessScore;
+  const scoreDelta = lastUpdate?.delta ?? 0;
 
   const nextMilestone =
     activeRoadmap?.milestones.find((m) => !m.completed) || activeRoadmap?.milestones[0];
@@ -98,6 +195,15 @@ export function DashboardHome() {
 
   const first7Days = profile.first7DaysPlan || [];
   const first7DoneCount = first7Days.filter((d) => d.completed).length;
+  const taskHistory = profile.taskHistory || [];
+  const streak = profile.studyStreak || {
+    currentDays: 0,
+    bestDays: 0,
+    weeklyCompletedCount: 0,
+  };
+  const weeklyReflections = profile.weeklyReflections || [];
+
+  const aiUnavailableForLiveUser = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
 
   const beginEdit = () => {
     if (!heroTask) return;
@@ -118,15 +224,32 @@ export function DashboardHome() {
     setEditingTaskId(null);
   };
 
+  const handleCompleteHeroTask = async () => {
+    if (!activeRoadmap || !heroTask || completingTaskId === heroTask.id) return;
+    setCompletingTaskId(heroTask.id);
+    try {
+      if (heroTask.completed) {
+        await undoDailyTask(activeRoadmap.id, heroTask.id);
+      } else {
+        await completeDailyTask(activeRoadmap.id, heroTask.id);
+      }
+    } finally {
+      setCompletingTaskId(null);
+    }
+  };
+
   const handleRegenerateToday = async () => {
-    if (!activeRoadmap) return;
+    if (!activeRoadmap || aiUnavailableForLiveUser) return;
     setRegenerating(true);
     setRegenError(null);
     try {
       const doneMilestones = activeRoadmap.milestones
         .filter((m) => m.completed)
         .map((m) => m.title);
-      const res = await generateAiRoadmap(profile, activeRoadmap.timeframe, doneMilestones);
+      const res = await generateAiRoadmap(profile, activeRoadmap.timeframe, doneMilestones, {
+        isDemoMode,
+      });
+      setRegenDemoNotice(Boolean(res.isDemoResult || isDemoMode));
       await saveRoadmap(
         {
           timeframe: activeRoadmap.timeframe,
@@ -151,7 +274,7 @@ export function DashboardHome() {
         <div className="space-y-1">
           <p className="text-xs sm:text-sm text-blue-400 font-medium">
             Target Role: {profile.careerGoal} · {profile.goalType || 'Internship'} ·{' '}
-            {profile.weeklyLearningHours ?? 10} hrs/week
+            {profile.weeklyLearningHours ?? 10} hrs/week · {profile.learningStyle || 'Hands-on Projects'}
           </p>
           <h1 className="font-display text-2xl md:text-3xl font-bold text-white tracking-tight">
             {profile.name}&apos;s Career Execution Hub
@@ -162,11 +285,20 @@ export function DashboardHome() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowDiagnosis((v) => !v)}
+            aria-expanded={showDiagnosis}
+            className="px-3.5 py-2 rounded-lg border border-slate-700 hover:border-blue-500/50 bg-slate-900/70 text-xs font-medium text-slate-200 transition-colors"
+          >
+            Career Diagnosis
+          </button>
           {first7Days.length > 0 && (
             <button
               type="button"
               onClick={() => setShow7Days((v) => !v)}
-              className="px-3.5 py-2 rounded-lg border border-slate-700 hover:border-blue-500/50 text-xs font-medium text-slate-200 transition-colors"
+              aria-expanded={show7Days}
+              className="px-3.5 py-2 rounded-lg border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-xs font-semibold text-blue-200 transition-colors tabular-nums"
             >
               First 7 Days ({first7DoneCount}/{first7Days.length})
             </button>
@@ -181,6 +313,85 @@ export function DashboardHome() {
         </div>
       </div>
 
+      {/* Continue Where You Left Off Strip */}
+      {profile.lastActiveSession && (
+        <div className="cos-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0 text-xs">
+            <Play className="w-4 h-4 text-blue-400 shrink-0" aria-hidden="true" />
+            <span className="text-slate-400 shrink-0">Continue where you left off:</span>
+            <span className="text-white font-medium truncate">{profile.lastActiveSession.label}</span>
+            {profile.lastActiveSession.detail && (
+              <span className="hidden sm:inline text-slate-400 truncate">
+                — {profile.lastActiveSession.detail}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveModule(profile.lastActiveSession!.module)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-400 hover:text-blue-300 shrink-0"
+          >
+            Resume Session
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Career Diagnosis Summary */}
+      {showDiagnosis && (
+        <section
+          aria-label="Career Diagnosis Summary"
+          className="cos-card-elevated rounded-2xl p-6 space-y-4 border border-blue-500/30"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-blue-400">Personal Career Diagnosis</p>
+              <h2 className="font-display text-base font-semibold text-white">
+                {diagnosis.recommendedTargetRole} · Est. {diagnosis.estimatedTimeToInternshipReady}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveModule('discover')}
+                className="text-xs font-medium text-blue-400 hover:text-blue-300"
+              >
+                Open Discover →
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDiagnosis(false)}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="cos-inset rounded-xl p-3.5 space-y-1.5">
+              <span className="text-slate-400 block">Top 3 Skill Gaps</span>
+              {diagnosis.top3SkillGaps.slice(0, 3).map((g) => (
+                <p key={g.skill} className="text-slate-200">
+                  <strong className="text-amber-300">{g.skill}</strong>: {g.whyItMatters}
+                </p>
+              ))}
+            </div>
+            <div className="cos-inset rounded-xl p-3.5 space-y-1.5">
+              <span className="text-slate-400 block">Recommended First Project</span>
+              <p className="text-blue-300 font-semibold">{diagnosis.recommendedFirstProject.title}</p>
+              <p className="text-slate-300">{diagnosis.recommendedFirstProject.summary}</p>
+              <p className="text-emerald-300">Proof: {diagnosis.recommendedFirstProject.proofCreated}</p>
+            </div>
+            <div className="cos-inset rounded-xl p-3.5 space-y-1.5">
+              <span className="text-slate-400 block">Main Risks &amp; Why This Plan</span>
+              <p className="text-slate-300">{diagnosis.mainRisksOrBlockers.join(' · ')}</p>
+              <p className="text-slate-400 pt-1">{diagnosis.whyThisRecommendation}</p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Collapsible First 7 Days Plan */}
       {show7Days && first7Days.length > 0 && (
         <section
@@ -190,10 +401,10 @@ export function DashboardHome() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-semibold text-white">
-                First 7 Days Launch Plan
+                First 7 Days Launch Plan ({first7DoneCount}/{first7Days.length} completed)
               </h2>
               <p className="text-xs text-slate-400">
-                Check off each launch action or jump straight to its module.
+                Check off launch actions directly or complete linked tasks below to advance automatically.
               </p>
             </div>
             <button
@@ -208,7 +419,11 @@ export function DashboardHome() {
             {first7Days.map((item) => (
               <div
                 key={item.day}
-                className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 flex items-start gap-3"
+                className={`rounded-xl border p-3.5 flex items-start gap-3 ${
+                  item.completed
+                    ? 'bg-emerald-950/20 border-emerald-500/30'
+                    : 'bg-slate-950/60 border-slate-800'
+                }`}
               >
                 <button
                   type="button"
@@ -227,16 +442,33 @@ export function DashboardHome() {
                     <span className="font-mono text-blue-400 font-semibold">Day {item.day}</span>
                     <span className="text-slate-400 tabular-nums">{item.estimatedMinutes} min</span>
                   </div>
-                  <p className={`text-xs font-medium ${item.completed ? 'line-through text-slate-500' : 'text-white'}`}>
+                  <p className={`text-xs font-medium ${item.completed ? 'line-through text-slate-400' : 'text-white'}`}>
                     {item.title}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModule(item.targetModule)}
-                    className="text-[11px] text-blue-400 hover:text-blue-300 font-medium"
-                  >
-                    Open module →
-                  </button>
+                  {item.completed && item.completedAt && (
+                    <p className="text-[11px] text-emerald-300/90">
+                      Completed {formatTimestamp(item.completedAt)}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-3 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule(item.targetModule)}
+                      className="text-[11px] text-blue-400 hover:text-blue-300 font-medium"
+                    >
+                      Open module →
+                    </button>
+                    {item.completed && (
+                      <button
+                        type="button"
+                        onClick={() => toggleFirst7DayItem(item.day)}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white"
+                      >
+                        <Undo2 className="w-3 h-3" aria-hidden="true" />
+                        Undo
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -244,20 +476,27 @@ export function DashboardHome() {
         </section>
       )}
 
-      {/* 1. PRIORITY ONE: TODAY'S HIGHEST-IMPACT ACTION */}
+      {/* 1. PRIORITY ONE: TODAY'S HIGHEST-IMPACT ACTION + TIME BUDGET SELECTOR */}
       <section aria-label="Today's highest-impact action" className="glass-elevated rounded-2xl p-6 space-y-5 border border-blue-500/35">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-medium text-blue-300">
             <Sparkles className="w-4 h-4" aria-hidden="true" />
             <span>Today&apos;s Highest-Impact Action</span>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-400 font-normal">AI-generated content — review before using</span>
+            <span className="text-slate-400 font-normal">
+              {isDemoMode ? 'Sample daily execution task (Demo Data)' : 'AI-generated content — review before using'}
+            </span>
           </div>
           {activeRoadmap && (
             <button
               type="button"
               onClick={handleRegenerateToday}
-              disabled={regenerating}
+              disabled={regenerating || aiUnavailableForLiveUser}
+              title={
+                aiUnavailableForLiveUser
+                  ? 'Add GEMINI_API_KEY in environment secrets to regenerate with AI'
+                  : undefined
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -265,6 +504,49 @@ export function DashboardHome() {
             </button>
           )}
         </div>
+
+        {/* Time-Budget Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-950/60 border border-slate-800 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Study time budget">
+            <span className="text-xs font-medium text-slate-300 mr-1">Time available today:</span>
+            {TIME_BUDGET_OPTIONS.map((opt) => (
+              <button
+                key={opt.mode}
+                type="button"
+                aria-pressed={timeBudget === opt.mode}
+                onClick={() => setTimeBudget(opt.mode)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                  timeBudget === opt.mode
+                    ? 'bg-blue-600/25 border-blue-500 text-white'
+                    : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 font-mono tabular-nums">
+            <span>Session total: ~{sessionEstimatedMinutes} min</span>
+            {skillsInvolved.length > 0 && (
+              <span className="font-sans text-slate-300">
+                Skills: {skillsInvolved.slice(0, 3).join(', ')}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {regenDemoNotice && <DemoAiBanner />}
+
+        {aiUnavailableForLiveUser && (
+          <AiSetupNotice
+            aiConfigured={apiHealth.aiConfigured}
+            checking={apiHealth.checking}
+            isDemoMode={isDemoMode}
+            onRecheck={recheckApiHealth}
+            onTryDemo={() => enterDemoMode()}
+            compact
+          />
+        )}
 
         {regenError ? <ErrorRetryCard error={regenError} onRetry={handleRegenerateToday} /> : null}
 
@@ -350,6 +632,14 @@ export function DashboardHome() {
                     <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                     {heroTask.estimatedMinutes} min
                   </span>
+                  {heroTask.first7DayNumber && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-cyan-300">
+                        Syncs with Day {heroTask.first7DayNumber}
+                      </span>
+                    </>
+                  )}
                   {heroTask.requiredSkill && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -362,10 +652,18 @@ export function DashboardHome() {
                       <span className="text-emerald-300 font-medium">In Progress</span>
                     </>
                   )}
+                  {heroTask.completed && heroTask.completedAt && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-emerald-300 font-medium">
+                        Completed {formatTimestamp(heroTask.completedAt)}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <h2
                   className={`font-display text-xl md:text-2xl font-bold ${
-                    heroTask.completed ? 'line-through text-slate-500' : 'text-white'
+                    heroTask.completed ? 'line-through text-slate-400' : 'text-white'
                   }`}
                 >
                   {heroTask.title}
@@ -388,16 +686,25 @@ export function DashboardHome() {
                 )}
                 <button
                   type="button"
-                  onClick={() =>
-                    activeRoadmap &&
-                    (heroTask.completed
-                      ? toggleDailyTask(activeRoadmap.id, heroTask.id)
-                      : completeDailyTask(activeRoadmap.id, heroTask.id))
-                  }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-medium text-emerald-200 transition-colors"
+                  disabled={!activeRoadmap || completingTaskId === heroTask.id}
+                  onClick={handleCompleteHeroTask}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors disabled:opacity-60 ${
+                    heroTask.completed
+                      ? 'border-slate-700 bg-slate-900/70 hover:border-slate-500 text-slate-200'
+                      : 'border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200'
+                  }`}
                 >
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                  {heroTask.completed ? 'Completed' : 'Mark Complete'}
+                  {heroTask.completed ? (
+                    <>
+                      <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Completed · Undo
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      {completingTaskId === heroTask.id ? 'Updating...' : 'Mark Complete'}
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -419,7 +726,13 @@ export function DashboardHome() {
                     <button
                       type="button"
                       aria-label="Dismiss task"
-                      onClick={() => dismissDailyTask(activeRoadmap.id, heroTask.id)}
+                      onClick={() =>
+                        setConfirmDismissTask({
+                          roadmapId: activeRoadmap.id,
+                          taskId: heroTask.id,
+                          title: heroTask.title,
+                        })
+                      }
                       className="p-2 rounded-lg border border-slate-700 hover:border-rose-500/50 text-slate-400 hover:text-rose-300"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -444,97 +757,273 @@ export function DashboardHome() {
                 </p>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">Done when</span>
+                <span className="text-slate-400 block mb-0.5">Completion Checklist &amp; Reward</span>
                 <p className="text-slate-200 leading-relaxed">
                   {heroTask.completionCriteria || 'Task requirements verified and marked complete.'}
+                </p>
+                <p className="text-[11px] text-blue-300 mt-1">
+                  Reward: +Readiness checkpoint &amp; active study streak
                 </p>
               </div>
             </div>
 
             {secondaryTasks.length > 0 && (
-              <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-slate-400">Also queued today:</span>
-                {secondaryTasks.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => activeRoadmap && toggleDailyTask(activeRoadmap.id, t.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border transition-colors ${
-                      t.completed
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 line-through'
-                        : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {t.completed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    ) : (
-                      <Circle className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    <span className="truncate max-w-[220px]">{t.title}</span>
-                  </button>
-                ))}
+              <div className="pt-3 border-t border-slate-800/80 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-slate-400">
+                    Supporting actions queued for your {budgetConfig.label} session:
+                  </span>
+                  {secondaryTasks[0] && (
+                    <span className="text-[11px] text-slate-400">
+                      Next up after this: <strong className="text-slate-200">{secondaryTasks[0].title}</strong>
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {secondaryTasks.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => activeRoadmap && toggleDailyTask(activeRoadmap.id, t.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border transition-colors ${
+                        t.completed
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 line-through'
+                          : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {t.completed ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span className="truncate max-w-[220px]">{t.title}</span>
+                      <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        {t.estimatedMinutes}m
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
         )}
       </section>
 
-      {/* 2. READINESS SCORE + BREAKDOWN + PROGRESS TREND */}
+      {/* 2. READINESS SCORE + EXPLANATIONS + PROGRESS TREND */}
       <section aria-label="Readiness score and trend" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 glass-surface rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold text-white">Career Readiness Score</h2>
-              <p className="text-xs text-slate-400">Calculated transparently from your live progress</p>
+              <p className="text-xs text-slate-400">Formula-driven from verified progress across 4 pillars</p>
             </div>
-            <TrendingUp className="w-5 h-5 text-blue-400" aria-hidden="true" />
+            <TrendingUp className="w-5 h-5 text-blue-400 shrink-0" aria-hidden="true" />
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-4xl font-bold text-white tabular-nums">
-              {profile.readinessScore}
-            </span>
-            <span className="font-mono text-sm text-slate-400 tabular-nums">/ 100</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <span
+                data-testid="readiness-score-value"
+                className="font-mono text-4xl font-bold text-white tabular-nums"
+              >
+                {profile.readinessScore}
+              </span>
+              <span className="font-mono text-sm text-slate-400 tabular-nums">/ 100</span>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+              <span className="text-slate-400">Prev: {previousScore}</span>
+              <span
+                className={`px-2 py-0.5 rounded font-semibold ${
+                  scoreDelta > 0
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : scoreDelta < 0
+                      ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                      : 'bg-slate-800 text-slate-300 border border-slate-700'
+                }`}
+              >
+                {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta} pts
+              </span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-800/80">
-            <div>
+          <div className="rounded-lg bg-slate-950/60 border border-slate-800/80 px-3 py-2 text-xs space-y-0.5">
+            <p className="text-slate-200">
+              <span className="text-slate-400">Last updated because:</span>{' '}
+              {lastUpdate?.reason || 'Baseline CareerOS score calculated from your active workspace.'}
+            </p>
+            {lastUpdate?.updatedAt && (
+              <p className="text-[11px] text-slate-400">Updated {formatTimestamp(lastUpdate.updatedAt)}</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-800/80">
+            <div className="space-y-0.5">
               <span className="text-slate-400 block">Skills Coverage</span>
               <span className="font-mono tabular-nums text-white font-semibold">
                 {breakdown.skillsPoints} / 30 pts
               </span>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {READINESS_CATEGORY_EXPLANATIONS.skills}
+              </p>
             </div>
-            <div>
+            <div className="space-y-0.5">
               <span className="text-slate-400 block">Roadmap Milestones</span>
               <span className="font-mono tabular-nums text-white font-semibold">
                 {breakdown.roadmapPoints} / 25 pts
               </span>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {READINESS_CATEGORY_EXPLANATIONS.roadmap}
+              </p>
             </div>
-            <div>
+            <div className="space-y-0.5">
               <span className="text-slate-400 block">Shipped Proof</span>
               <span className="font-mono tabular-nums text-white font-semibold">
                 {breakdown.projectsPoints} / 25 pts
               </span>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {READINESS_CATEGORY_EXPLANATIONS.projects}
+              </p>
             </div>
-            <div>
+            <div className="space-y-0.5">
               <span className="text-slate-400 block">Professional Identity</span>
               <span className="font-mono tabular-nums text-white font-semibold">
                 {breakdown.identityPoints} / 20 pts
               </span>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {READINESS_CATEGORY_EXPLANATIONS.identity}
+              </p>
             </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+              Internal execution indicator — tracks preparation progress, not an employment guarantee.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAllDimensions((v) => !v)}
+              aria-expanded={showAllDimensions}
+              className="text-xs font-medium text-blue-400 hover:text-blue-300"
+            >
+              {showAllDimensions ? 'Hide 7 Dimensions' : 'View 7 Dimensions'}
+            </button>
           </div>
         </div>
 
-        <div className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-3">
+        <div className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-white">Readiness Progress Trend</h2>
-            <span className="text-xs text-slate-400">Snapshots over time</span>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-white">Readiness Progress Trend</h2>
+              <p className="text-xs text-slate-400">
+                Historical readiness snapshots anchored to your current score ({profile.readinessScore}/100)
+              </p>
+            </div>
+            <span className="text-xs text-slate-400 tabular-nums">
+              {readinessTrend.length} checkpoints
+            </span>
           </div>
           <Suspense fallback={<div className="h-36 rounded-lg bg-slate-900/60 animate-pulse" />}>
             <ReadinessTrendChart data={readinessTrend} />
           </Suspense>
+
+          {/* 8 Career Milestone Badges */}
+          <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-white inline-flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-blue-400" aria-hidden="true" />
+                Career Milestones ({achievedMilestonesCount}/{careerMilestones.length})
+              </span>
+              <span className="text-slate-400">Click any checkpoint to advance</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {careerMilestones.map((ms) => (
+                <button
+                  key={ms.id}
+                  type="button"
+                  title={ms.criteria}
+                  onClick={() => setActiveModule(ms.targetModule)}
+                  className={`text-left rounded-lg border px-2.5 py-2 transition-colors ${
+                    ms.achieved
+                      ? 'bg-emerald-950/25 border-emerald-500/35 text-emerald-200'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-blue-500/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium">
+                    {ms.achieved ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Circle className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{ms.label}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
+
+      {/* Expandable 7-Dimension Readiness Breakdown */}
+      {showAllDimensions && (
+        <section
+          aria-label="Seven readiness dimensions"
+          className="cos-card rounded-2xl p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">
+                7-Dimension Readiness Breakdown
+              </h2>
+              <p className="text-xs text-slate-400">
+                What caused each score, what improves it next, and data confidence level.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllDimensions(false)}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              Close
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {readinessDimensions.map((dim) => (
+              <div key={dim.key} className="cos-inset rounded-xl p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-white">{dim.label}</span>
+                  <span className="font-mono font-bold text-blue-300 tabular-nums">
+                    {dim.score} / {dim.target}
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 transition-all duration-300"
+                    style={{ width: `${Math.min(100, dim.score)}%` }}
+                  />
+                </div>
+                <p className="text-slate-300">
+                  <span className="text-slate-400">Cause:</span> {dim.whatCausedIt}
+                </p>
+                <p className="text-emerald-300">
+                  <span className="text-slate-400">Improves it:</span> {dim.whatImprovesIt}
+                </p>
+                <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
+                  <span className="text-[11px] text-slate-400">Confidence: {dim.confidenceLevel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule(dim.targetModule)}
+                    className="font-medium text-blue-400 hover:text-blue-300"
+                  >
+                    {dim.nextActionLabel} →
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 3. NEXT ROADMAP MILESTONE + 4. TOP SKILL GAP + 5. PROOF OF WORK */}
       <section aria-label="Core career pillars" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -631,7 +1120,246 @@ export function DashboardHome() {
         </div>
       </section>
 
-      {/* 6. APPLICATIONS & OPPORTUNITIES + CAREER DNA + SKILL CHART */}
+      {/* Weekly Review, Streak Motivation & Non-Shaming Missed-Task Recovery */}
+      <section aria-label="Weekly progress and gentle recovery" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 cos-card rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">What changed this week?</h2>
+              <p className="text-xs text-slate-400">
+                Steady momentum beats burnout — every verified action compounds readiness.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-200">
+                <Flame className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                {streak.currentDays}d streak
+              </span>
+              <span className="text-slate-400">Best: {streak.bestDays}d</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="cos-inset rounded-lg p-3">
+              <span className="text-slate-400 block">Actions Logged</span>
+              <span className="font-mono text-lg font-bold text-white tabular-nums">
+                {taskHistory.filter((t) => t.action === 'completed').length}
+              </span>
+            </div>
+            <div className="cos-inset rounded-lg p-3">
+              <span className="text-slate-400 block">Milestones Hit</span>
+              <span className="font-mono text-lg font-bold text-white tabular-nums">
+                {achievedMilestonesCount} / {careerMilestones.length}
+              </span>
+            </div>
+            <div className="cos-inset rounded-lg p-3">
+              <span className="text-slate-400 block">Skills Verified</span>
+              <span className="font-mono text-lg font-bold text-white tabular-nums">
+                {skills.filter((s) => s.status === 'Acquired').length}
+              </span>
+            </div>
+            <div className="cos-inset rounded-lg p-3">
+              <span className="text-slate-400 block">Readiness Shift</span>
+              <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums">
+                {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta} pts
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <p className="text-xs text-slate-300">
+              {weeklyReflections[0]
+                ? `Last check-in (${weeklyReflections[0].weekLabel}): Confidence ${weeklyReflections[0].confidenceRating}/5 — Next focus: ${weeklyReflections[0].nextWeekFocus}`
+                : 'Log a 60-second weekly reflection to recalibrate your upcoming plan.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowReflectionForm((v) => !v)}
+              className="px-3 py-1.5 rounded-lg border border-slate-700 hover:border-blue-500/50 text-xs font-medium text-slate-200"
+            >
+              {showReflectionForm ? 'Close Check-in' : 'Weekly Reflection'}
+            </button>
+          </div>
+
+          {showReflectionForm && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await saveWeeklyReflection({
+                  weekLabel: `Week of ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+                  confidenceRating: Math.min(5, Math.max(1, reflectionConfidence)) as 1 | 2 | 3 | 4 | 5,
+                  whatChangedSummary: reflectionWorkedWell.trim() || 'Maintained steady focus blocks.',
+                  reflectionNote: reflectionBlocker.trim() || 'None logged.',
+                  nextWeekFocus: reflectionNextFocus.trim() || `Advance ${profile.careerGoal} flagship proof.`,
+                });
+                setReflectionWorkedWell('');
+                setReflectionBlocker('');
+                setReflectionNextFocus('');
+                setShowReflectionForm(false);
+              }}
+              className="cos-inset rounded-xl p-4 space-y-3 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-white">Confidence Check-in (1–5)</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setReflectionConfidence(n)}
+                      className={`w-7 h-7 rounded font-mono tabular-nums ${
+                        reflectionConfidence === n
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-900 border border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  value={reflectionWorkedWell}
+                  onChange={(e) => setReflectionWorkedWell(e.target.value)}
+                  placeholder="What worked well?"
+                  className="cos-input px-3 py-2 rounded-lg text-xs"
+                />
+                <input
+                  type="text"
+                  value={reflectionBlocker}
+                  onChange={(e) => setReflectionBlocker(e.target.value)}
+                  placeholder="Any blocker this week?"
+                  className="cos-input px-3 py-2 rounded-lg text-xs"
+                />
+                <input
+                  type="text"
+                  value={reflectionNextFocus}
+                  onChange={(e) => setReflectionNextFocus(e.target.value)}
+                  placeholder="Top focus next week"
+                  className="cos-input px-3 py-2 rounded-lg text-xs"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button type="submit" className="cos-btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold">
+                  Save Weekly Reflection
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Missed-Task Gentle Recovery */}
+        <div className="lg:col-span-5 cos-card rounded-xl p-6 flex flex-col justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-semibold text-white">Missed-Task Recovery</h2>
+              {postponedTasks.length > 0 && (
+                <span className="font-mono text-[11px] text-amber-300 tabular-nums">
+                  {postponedTasks.length} postponed
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Busy week with exams or deadlines? Restart cleanly without losing progress or guilt.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await triggerMissedTaskRecovery('10min');
+                setTimeBudget('15m');
+              }}
+              className="w-full text-left px-3.5 py-2.5 rounded-lg bg-blue-600/15 border border-blue-500/35 hover:bg-blue-600/25 text-xs font-medium text-blue-200 transition-colors"
+            >
+              Start with 10 minutes — load a low-friction starter step
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerMissedTaskRecovery('reset_schedule')}
+              className="w-full text-left px-3.5 py-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-xs font-medium text-slate-200 transition-colors"
+            >
+              Refresh postponed queue — bring paused tasks back cleanly
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                triggerMissedTaskRecovery(
+                  'reduce_hours',
+                  Math.max(4, (profile.weeklyLearningHours ?? 10) - 3)
+                )
+              }
+              className="w-full text-left px-3.5 py-2.5 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-600 text-xs font-medium text-slate-200 transition-colors"
+            >
+              Reduce weekly pace to {Math.max(4, (profile.weeklyLearningHours ?? 10) - 3)} hrs/week
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Task Execution History */}
+      <section aria-label="Task execution history" className="glass-surface rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-blue-400" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold text-white">Task History</h2>
+          </div>
+          <span className="text-xs text-slate-400 tabular-nums">{taskHistory.length} logged actions</span>
+        </div>
+
+        {taskHistory.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            No task actions logged yet. Complete, postpone, or undo daily actions above to track verified execution proof.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-800/80">
+            {taskHistory.slice(0, 6).map((entry) => (
+              <div
+                key={entry.id}
+                className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <span
+                    className={`px-2 py-0.5 rounded font-medium capitalize shrink-0 ${
+                      entry.action === 'completed'
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                        : entry.action === 'undone'
+                          ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                          : entry.action === 'postponed'
+                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                    }`}
+                  >
+                    {entry.action}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-slate-100 font-medium truncate">{entry.title}</p>
+                    {entry.note && (
+                      <p className="text-[11px] text-slate-400 truncate">{entry.note}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 text-slate-400 shrink-0 tabular-nums">
+                  {typeof entry.readinessDelta === 'number' && entry.readinessDelta !== 0 && (
+                    <span
+                      className={
+                        entry.readinessDelta > 0 ? 'text-emerald-300 font-mono' : 'text-rose-300 font-mono'
+                      }
+                    >
+                      {entry.readinessDelta > 0 ? `+${entry.readinessDelta}` : entry.readinessDelta} pts
+                    </span>
+                  )}
+                  <span>{formatTimestamp(entry.timestamp)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 6. CAREER DNA + SKILL CHART */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-4">
           <div>
@@ -673,7 +1401,7 @@ export function DashboardHome() {
         </div>
       </div>
 
-      {/* 6. Applications & Opportunities Summary */}
+      {/* 7. Applications & Opportunities Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="glass-surface rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
@@ -747,6 +1475,20 @@ export function DashboardHome() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDismissTask)}
+        title="Dismiss Today's Action?"
+        description={`"${confirmDismissTask?.title ?? ''}" will be removed from today's queue and logged in Task History. You can regenerate fresh actions anytime.`}
+        confirmLabel="Dismiss Task"
+        onConfirm={async () => {
+          if (confirmDismissTask) {
+            await dismissDailyTask(confirmDismissTask.roadmapId, confirmDismissTask.taskId);
+            setConfirmDismissTask(null);
+          }
+        }}
+        onCancel={() => setConfirmDismissTask(null)}
+      />
     </div>
   );
 }

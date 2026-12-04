@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   Bot,
   Briefcase,
   CheckCircle2,
@@ -13,13 +14,16 @@ import {
   Map,
   Menu,
   MoreHorizontal,
+  RotateCcw,
   Trophy,
+  Undo2,
   UserCircle2,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
 import type { ModuleKey } from '../types/career';
+import { AiSetupNotice, ConfirmDialog } from './StateNotice';
 
 interface NavItem {
   key: ModuleKey;
@@ -51,13 +55,28 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
     sessionExpired,
     migrationNotice,
     clearMigrationNotice,
+    actionBanner,
+    clearActionBanner,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
+    resetDemoWorkspace,
+    undoDailyTask,
+    toggleFirst7DayItem,
     profile,
     activeModule,
     setActiveModule,
+    notifications,
+    markNotificationRead,
+    dismissNotification,
+    markAllNotificationsRead,
     signInWithGoogle,
     logout,
   } = useCareer();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -75,6 +94,16 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const handleNav = (key: ModuleKey) => {
     setActiveModule(key);
     setMobileOpen(false);
+  };
+
+  const handleBannerUndo = async () => {
+    const undo = actionBanner?.undoAction;
+    if (!undo) return;
+    if (undo.roadmapId && undo.taskId) {
+      await undoDailyTask(undo.roadmapId, undo.taskId);
+    } else if (typeof undo.dayNumber === 'number') {
+      await toggleFirst7DayItem(undo.dayNumber);
+    }
   };
 
   const sidebarContent = (
@@ -219,10 +248,15 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
               <span className="text-slate-400 hidden sm:inline">CareerOS</span>
               <span className="text-slate-600 hidden sm:inline" aria-hidden="true">/</span>
               <span className="font-display font-semibold text-white truncate">{currentTitle}</span>
+              {isDemoMode && (
+                <span className="hidden md:inline-block ml-1.5 px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-200 whitespace-nowrap">
+                  Demo Mode
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 relative">
             {isDemoMode && (
               <button
                 type="button"
@@ -232,6 +266,111 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
                 Save Plan to Google Account
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              aria-expanded={notifOpen}
+              className="relative p-2 rounded-lg border border-slate-800 bg-slate-900/80 hover:border-slate-600 text-slate-300 hover:text-white transition-colors"
+            >
+              <Bell className="w-4 h-4" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-[10px] font-mono font-bold text-white flex items-center justify-center tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div
+                role="region"
+                aria-label="Notification Center"
+                className="absolute right-0 top-12 w-80 sm:w-96 rounded-xl border border-slate-700 bg-[#0B1222] shadow-2xl p-4 space-y-3 z-50"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <span className="text-xs font-semibold text-white">
+                    Career Notifications ({notifications.length})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => markAllNotificationsRead()}
+                        className="text-[11px] text-blue-400 hover:text-blue-300"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleNav('profile');
+                        setNotifOpen(false);
+                      }}
+                      className="text-[11px] text-slate-400 hover:text-white"
+                    >
+                      Preferences
+                    </button>
+                  </div>
+                </div>
+
+                {notifications.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-3">
+                    All caught up. Adjust alert triggers anytime in Profile preferences.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-72 overflow-y-auto">
+                    {notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`rounded-lg border p-3 text-xs space-y-1.5 ${
+                          n.read
+                            ? 'border-slate-800/80 bg-slate-950/40 text-slate-400'
+                            : 'border-blue-500/35 bg-blue-950/20 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-white">{n.title}</span>
+                          <button
+                            type="button"
+                            aria-label={`Dismiss notification ${n.title}`}
+                            onClick={() => dismissNotification(n.id)}
+                            className="text-slate-500 hover:text-white shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <p className="text-[11px] leading-relaxed">{n.message}</p>
+                        <div className="flex items-center justify-between pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              markNotificationRead(n.id);
+                              handleNav(n.targetModule);
+                              setNotifOpen(false);
+                            }}
+                            className="text-[11px] font-medium text-blue-400 hover:text-blue-300"
+                          >
+                            {n.actionLabel} →
+                          </button>
+                          {!n.read && (
+                            <button
+                              type="button"
+                              onClick={() => markNotificationRead(n.id)}
+                              className="text-[11px] text-slate-400 hover:text-white"
+                            >
+                              Mark read
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => handleNav('agent')}
@@ -275,6 +414,20 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
+        {!isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured && (
+          <div className="px-4 md:px-8 pt-3 max-w-7xl w-full mx-auto">
+            <AiSetupNotice
+              aiConfigured={apiHealth.aiConfigured}
+              checking={apiHealth.checking}
+              isDemoMode={isDemoMode}
+              errorDetail={apiHealth.error}
+              onRecheck={recheckApiHealth}
+              onTryDemo={() => enterDemoMode()}
+              compact
+            />
+          </div>
+        )}
+
         {migrationNotice && (
           <div
             role="status"
@@ -295,18 +448,67 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
+        {actionBanner && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`border-b px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
+              actionBanner.variant === 'success'
+                ? 'border-emerald-500/35 bg-emerald-950/45 text-emerald-100'
+                : actionBanner.variant === 'warning'
+                  ? 'border-amber-500/35 bg-amber-950/45 text-amber-100'
+                  : 'border-blue-500/35 bg-blue-950/45 text-blue-100'
+            }`}
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-300" aria-hidden="true" />
+              {actionBanner.message}
+            </span>
+            <div className="flex items-center gap-2">
+              {actionBanner.undoAction && (
+                <button
+                  type="button"
+                  onClick={handleBannerUndo}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-400/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs font-semibold text-emerald-100 transition-colors"
+                >
+                  <Undo2 className="w-3 h-3" aria-hidden="true" />
+                  {actionBanner.undoAction.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearActionBanner}
+                aria-label="Dismiss status message"
+                className="p-1 text-slate-300 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {isDemoMode && (
           <div className="border-b border-amber-500/20 bg-amber-500/5 px-4 md:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200/90">
             <span>
-              Demo Mode · Sample data is clearly marked. Edits made here transfer automatically when you sign in.
+              Demo Mode · Sample data (Demo Data) is saved automatically in your browser. Edits transfer when you sign in.
             </span>
-            <button
-              type="button"
-              onClick={() => signInWithGoogle()}
-              className="font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 whitespace-nowrap"
-            >
-              Sign in with Google to persist in Firestore
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-amber-200 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                Reset Demo Data
+              </button>
+              <button
+                type="button"
+                onClick={() => signInWithGoogle()}
+                className="font-medium text-blue-400 hover:text-blue-300 underline underline-offset-4 whitespace-nowrap"
+              >
+                Sign in with Google to persist in Firestore
+              </button>
+            </div>
           </div>
         )}
 
@@ -314,6 +516,18 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Reset Demo Data?"
+        description="This will erase any demo tasks, skills, projects, and chat edits saved in your browser and restore the fresh sample AI Engineer profile."
+        confirmLabel="Reset Demo Data"
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          resetDemoWorkspace();
+        }}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
 
       {/* Compact Mobile Bottom Navigation Bar */}
       <nav

@@ -1,7 +1,31 @@
 import React, { useState } from 'react';
-import { Check, Loader2, Plus, X } from 'lucide-react';
+import { Bell, Check, Loader2, Plus, X } from 'lucide-react';
 import { useCareer } from '../context/CareerContext';
-import type { AcademicYear, CareerGoalType, ExperienceLevel } from '../types/career';
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '../lib/demoSeed';
+import type {
+  AcademicYear,
+  CareerGoalType,
+  ExperienceLevel,
+  LearningStyle,
+  NotificationPreferences,
+} from '../types/career';
+
+const LEARNING_STYLE_OPTIONS: LearningStyle[] = [
+  'Hands-on Projects',
+  'Structured Courses',
+  'Reading & Docs',
+  'Guided Practice',
+];
+
+const NOTIFICATION_LABELS: Array<{ key: keyof NotificationPreferences; label: string; desc: string }> = [
+  { key: 'dailyActionReminders', label: 'Daily Action Reminders', desc: 'Surface today’s top task in Notification Center.' },
+  { key: 'roadmapMilestones', label: 'Roadmap Milestone Alerts', desc: 'Highlight active weekly deliverable checkpoints.' },
+  { key: 'applicationDeadlines', label: 'Application & Event Deadlines', desc: 'Warn when saved hackathon or job deadlines approach.' },
+  { key: 'interviewPreparation', label: 'Interview Preparation Reminders', desc: 'Nudge mock practice for Applied/Interviewing jobs.' },
+  { key: 'weeklyReviewSummary', label: 'Weekly Progress Review Summary', desc: 'Remind you to run your weekly reflection & proof audit.' },
+  { key: 'staleOpportunityReminders', label: 'Saved Opportunity Follow-ups', desc: 'Remind you when saved opportunities wait idle.' },
+  { key: 'missedTaskRecovery', label: 'Missed-Task Recovery Prompts', desc: 'Offer gentle 10-minute restart steps when tasks pause.' },
+];
 
 export function ProfileView() {
   const { profile, updateProfileFields } = useCareer();
@@ -19,6 +43,13 @@ export function ProfileView() {
   const [weeklyLearningHours, setWeeklyLearningHours] = useState<number>(
     profile?.weeklyLearningHours ?? 10
   );
+  const [learningStyle, setLearningStyle] = useState<LearningStyle>(
+    profile?.learningStyle || 'Hands-on Projects'
+  );
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>({
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    ...(profile?.notificationPreferences || {}),
+  });
   const [preferredLocation, setPreferredLocation] = useState(profile?.preferredLocation || '');
   const [alternativeRoles, setAlternativeRoles] = useState<string[]>(
     profile?.alternativeRoles || []
@@ -59,6 +90,8 @@ export function ProfileView() {
         careerGoal: careerGoal.trim(),
         goalType,
         weeklyLearningHours,
+        learningStyle,
+        notificationPreferences: notificationPrefs,
         preferredLocation: preferredLocation.trim(),
         alternativeRoles,
         technicalSkills,
@@ -209,6 +242,23 @@ export function ProfileView() {
               onChange={(e) => setWeeklyLearningHours(Number(e.target.value))}
               className="w-full accent-blue-500 mt-2"
             />
+          </div>
+          <div className="md:col-span-2">
+            <label htmlFor="prof-style" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Preferred Learning Style
+            </label>
+            <select
+              id="prof-style"
+              value={learningStyle}
+              onChange={(e) => setLearningStyle(e.target.value as LearningStyle)}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
+            >
+              {LEARNING_STYLE_OPTIONS.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -371,6 +421,38 @@ export function ProfileView() {
             onChange={(e) => setExistingProjects(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-white"
           />
+        </div>
+
+        {/* User-Controlled Notification Preferences */}
+        <div className="pt-4 border-t border-slate-800 space-y-3">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-blue-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-white">Notification Preferences</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {NOTIFICATION_LABELS.map((item) => (
+              <label
+                key={item.key}
+                className="flex items-start gap-2.5 rounded-lg border border-slate-800 bg-slate-950/60 p-3 cursor-pointer hover:border-slate-700"
+              >
+                <input
+                  type="checkbox"
+                  checked={notificationPrefs[item.key]}
+                  onChange={(e) =>
+                    setNotificationPrefs((prev) => ({
+                      ...prev,
+                      [item.key]: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 accent-blue-500"
+                />
+                <div className="text-xs">
+                  <span className="font-medium text-white block">{item.label}</span>
+                  <span className="text-[11px] text-slate-400">{item.desc}</span>
+                </div>
+              </label>
+            ))}
+          </div>
         </div>
 
         <div className="flex justify-end">

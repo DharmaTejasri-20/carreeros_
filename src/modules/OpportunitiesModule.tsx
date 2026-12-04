@@ -40,6 +40,7 @@ export function OpportunitiesModule() {
     opportunities,
     toggleOpportunitySaved,
     updateOpportunityStatus,
+    updateOpportunity,
     addOpportunity,
   } = useCareer();
 
@@ -450,13 +451,68 @@ export function OpportunitiesModule() {
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-400">Eligibility: {opp.eligibility}</p>
+                  <p className="text-xs text-slate-400">
+                    Eligibility: {opp.eligibility}
+                    {opp.workMode ? ` · ${opp.workMode}` : ''}
+                  </p>
                   <p className="text-xs text-slate-300">Focus: {opp.tags.join(' · ')}</p>
-                  {(opp.freshnessLabel || opp.lastUpdated) && (
+
+                  {opp.matchReason && (
+                    <p className="text-xs text-emerald-300">Why it fits: {opp.matchReason}</p>
+                  )}
+                  {opp.requiredSkills && opp.requiredSkills.length > 0 && (
+                    <p className="text-[11px] text-slate-300">
+                      Required: {opp.requiredSkills.join(', ')}
+                      {opp.preferredSkills?.length ? ` · Preferred: ${opp.preferredSkills.join(', ')}` : ''}
+                    </p>
+                  )}
+                  {opp.missingRequirements && opp.missingRequirements.length > 0 && (
+                    <p className="text-[11px] text-amber-300">
+                      Missing prep: {opp.missingRequirements.join(' · ')}
+                    </p>
+                  )}
+                  {opp.recommendedPrepTasks && opp.recommendedPrepTasks.length > 0 && (
+                    <p className="text-[11px] text-blue-300">
+                      Prep task: {opp.recommendedPrepTasks[0]}
+                    </p>
+                  )}
+
+                  {(opp.freshnessLabel || opp.lastUpdated || opp.lastVerifiedDate) && (
                     <p className="text-[11px] text-slate-400">
                       Freshness: {opp.freshnessLabel || 'Updated'}{' '}
-                      {opp.lastUpdated ? `(${opp.lastUpdated})` : ''}
+                      {opp.lastVerifiedDate || opp.lastUpdated
+                        ? `(Verified ${opp.lastVerifiedDate || opp.lastUpdated})`
+                        : ''}
                     </p>
+                  )}
+
+                  {/* Notes & Reminder Date */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <input
+                      type="text"
+                      aria-label={`Notes for ${opp.title}`}
+                      value={opp.notes || ''}
+                      onChange={(e) => updateOpportunity(opp.id, { notes: e.target.value })}
+                      placeholder="Add personal prep note..."
+                      className="px-2.5 py-1.5 rounded-md bg-slate-950/80 border border-slate-800 text-xs text-slate-200"
+                    />
+                    <input
+                      type="date"
+                      aria-label={`Reminder date for ${opp.title}`}
+                      value={opp.reminderDate || ''}
+                      onChange={(e) => updateOpportunity(opp.id, { reminderDate: e.target.value })}
+                      className="px-2.5 py-1.5 rounded-md bg-slate-950/80 border border-slate-800 text-xs text-slate-200"
+                    />
+                  </div>
+                  {currentStatus === 'Rejected' && (
+                    <input
+                      type="text"
+                      aria-label={`Reject reason for ${opp.title}`}
+                      value={opp.rejectReason || ''}
+                      onChange={(e) => updateOpportunity(opp.id, { rejectReason: e.target.value })}
+                      placeholder="Optional reason skipped (e.g. deadline conflict, wrong stack)"
+                      className="w-full px-2.5 py-1.5 rounded-md bg-slate-950/80 border border-slate-800 text-xs text-slate-300"
+                    />
                   )}
                 </div>
 

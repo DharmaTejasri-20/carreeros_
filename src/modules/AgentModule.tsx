@@ -13,14 +13,22 @@ import { useCareer } from '../context/CareerContext';
 import { askCareerAgent } from '../lib/api';
 import { trackEvent } from '../lib/analytics';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { ErrorRetryCard } from '../components/StateNotice';
+import {
+  AiSetupNotice,
+  ConfirmDialog,
+  DemoAiBanner,
+  ErrorRetryCard,
+} from '../components/StateNotice';
 import type { AiGroundingMeta, ModuleKey } from '../types/career';
 
 const STARTER_PROMPTS = [
-  'What is my highest-leverage action across all 8 modules today?',
-  'Detect my top 3 skill gaps for becoming an AI Engineer and suggest projects.',
-  'How should I upgrade my resume and prepare for internships?',
-  'Adapt my roadmap based on my completed milestones.',
+  'What should I do today?',
+  'Why is my readiness score low?',
+  'Help me close my biggest skill gap.',
+  'Review my project.',
+  'Prepare me for this job.',
+  'Create a 30-minute study plan.',
+  'Turn this project into resume bullets.',
 ];
 
 const VALID_MODULES: ModuleKey[] = [
@@ -36,6 +44,10 @@ const VALID_MODULES: ModuleKey[] = [
 export function AgentModule() {
   const {
     profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
     roadmaps,
     skills,
     courses,
@@ -49,12 +61,18 @@ export function AgentModule() {
     addCustomDailyTask,
     saveRoadmap,
     addProject,
+    recordSkillProgress,
+    addSkill,
+    addOpportunity,
+    updateLastActiveSession,
   } = useCareer();
 
   const [input, setInput] = useState('');
   const [lastPrompt, setLastPrompt] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [isDemoAi, setIsDemoAi] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [latestGrounding, setLatestGrounding] = useState<AiGroundingMeta | null>(null);
   const [suggestedActions, setSuggestedActions] = useState<
     Array<{
@@ -62,6 +80,7 @@ export function AgentModule() {
       targetModule: string;
       reason: string;
       actionType?: string;
+      skillTarget?: string;
       estimatedMinutes?: number;
     }>
   >([]);
@@ -85,9 +104,11 @@ export function AgentModule() {
 
   if (!profile) return null;
 
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
+
   const sendMessage = async (text: string) => {
     const clean = text.trim();
-    if (!clean || sending) return;
+    if (!clean || sending || aiUnavailable) return;
     setSending(true);
     setError(null);
     setLastPrompt(clean);
@@ -105,8 +126,10 @@ export function AgentModule() {
         clean,
         profile,
         contextSummary,
-        conversations.map((c) => ({ sender: c.sender, content: c.content }))
+        conversations.map((c) => ({ sender: c.sender, content: c.content })),
+        { isDemoMode }
       );
+      setIsDemoAi(Boolean(res.isDemoResult || isDemoMode));
 
       await appendConversationMessage({
         sender: 'agent',
@@ -116,6 +139,11 @@ export function AgentModule() {
 
       setLatestGrounding(res.grounding || null);
       setSuggestedActions(res.nextBestActions || []);
+      await updateLastActiveSession({
+        module: 'agent',
+        label: 'Consulted AI Career Strategist',
+        detail: clean.slice(0, 65),
+      });
       setTimeout(() => {
         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
       }, 60);
@@ -198,6 +226,53 @@ export function AgentModule() {
     setActionFeedback((prev) => ({ ...prev, [idx]: 'Created Project in Build' }));
   };
 
+  const handleUpdateSkillProgress = async (
+    idx: number,
+    act: { title: string; skillTarget?: string; reason: string }
+  ) => {
+    const targetName = (act.skillTarget || act.title).trim();
+    const matched = skills.find(
+      (s) =>
+        s.name.toLowerCase().includes(targetName.toLowerCase()) ||
+        targetName.toLowerCase().includes(s.name.toLowerCase())
+    );
+    if (matched) {
+      await recordSkillProgress(matched.id, Math.min(100, matched.proficiency + 15));
+    } else {
+      await addSkill({
+        name: targetName.slice(0, 40),
+        category: 'AI & Core',
+        proficiency: 35,
+        status: 'In Progress',
+        targetRoleRequired: true,
+        whyMatters: act.reason.slice(0, 220),
+      });
+    }
+    trackEvent('ai_recommendation_accepted', { source: 'agent_skill', title: targetName });
+    setActionFeedback((prev) => ({ ...prev, [idx]: 'Updated Skill in Learn' }));
+  };
+
+  const handleTrackOpportunity = async (
+    idx: number,
+    act: { title: string; reason: string }
+  ) => {
+    await addOpportunity({
+      title: act.title,
+      organizer: 'AI Recommended Track',
+      type: 'Workshop',
+      workMode: 'Remote',
+      deadline: new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10),
+      eligibility: profile.academicYear,
+      matchReason: act.reason,
+      tags: profile.technicalSkills.slice(0, 3),
+      isDemo: isDemoMode,
+      saved: true,
+      status: 'Saved',
+    });
+    trackEvent('ai_recommendation_accepted', { source: 'agent_opportunity', title: act.title });
+    setActionFeedback((prev) => ({ ...prev, [idx]: 'Saved to Opportunities' }));
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -221,13 +296,22 @@ export function AgentModule() {
 
         <button
           type="button"
-          onClick={() => clearConversations()}
+          onClick={() => setConfirmClearOpen(true)}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-800 hover:border-slate-600 text-xs text-slate-400 hover:text-white whitespace-nowrap self-start md:self-auto"
         >
           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           Clear History
         </button>
       </div>
+
+      <AiSetupNotice
+        aiConfigured={apiHealth.aiConfigured}
+        checking={apiHealth.checking}
+        isDemoMode={isDemoMode}
+        onRecheck={recheckApiHealth}
+        onTryDemo={() => enterDemoMode()}
+        compact
+      />
 
       {/* Starter Prompt Bar */}
       <div className="flex flex-wrap gap-2">
@@ -236,20 +320,23 @@ export function AgentModule() {
             key={sp}
             type="button"
             onClick={() => sendMessage(sp)}
-            disabled={sending}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 hover:text-white transition-colors text-left"
+            disabled={sending || aiUnavailable}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 border border-slate-800 text-xs text-slate-300 hover:text-white transition-colors text-left"
           >
             {sp}
           </button>
         ))}
       </div>
 
-      {latestGrounding && (
+      {latestGrounding ? (
         <AiGroundingCard
           title="Why your AI Agent recommended this"
           grounding={latestGrounding}
           sourceModule="agent"
+          isDemoResult={isDemoAi}
         />
+      ) : (
+        isDemoAi && <DemoAiBanner />
       )}
 
       {/* Chat & Next Best Actions Split */}
@@ -313,7 +400,7 @@ export function AgentModule() {
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={sending || !input.trim() || aiUnavailable}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-sm font-semibold text-white whitespace-nowrap"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
@@ -397,6 +484,42 @@ export function AgentModule() {
                         <FolderKanban className="w-3 h-3" aria-hidden="true" />
                         Start this project
                       </button>
+                      {(act.actionType === 'update_skill' || act.skillTarget) && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateSkillProgress(idx, act)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-emerald-500/35 bg-emerald-600/15 hover:bg-emerald-600/25 text-xs font-medium text-emerald-200"
+                        >
+                          Update skill progress
+                        </button>
+                      )}
+                      {act.actionType === 'start_resume_audit' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('identity')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-violet-500/35 bg-violet-600/15 hover:bg-violet-600/25 text-xs font-medium text-violet-200"
+                        >
+                          Open Identity Audit
+                        </button>
+                      )}
+                      {act.actionType === 'generate_interview' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('jobs')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-violet-500/35 bg-violet-600/15 hover:bg-violet-600/25 text-xs font-medium text-violet-200"
+                        >
+                          Practice Mock Interview
+                        </button>
+                      )}
+                      {act.actionType === 'add_opportunity' && (
+                        <button
+                          type="button"
+                          onClick={() => handleTrackOpportunity(idx, act)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-700 hover:border-slate-500 text-xs font-medium text-slate-200"
+                        >
+                          Track in Opportunities
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setActiveModule(modKey)}
@@ -413,6 +536,21 @@ export function AgentModule() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        title="Clear Conversation History?"
+        description="This removes all previous AI Career Agent messages from your active workspace history."
+        confirmLabel="Clear History"
+        onConfirm={async () => {
+          setConfirmClearOpen(false);
+          setSuggestedActions([]);
+          setLatestGrounding(null);
+          setIsDemoAi(false);
+          await clearConversations();
+        }}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </div>
   );
 }

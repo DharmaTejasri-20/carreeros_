@@ -15,7 +15,13 @@ import {
   tailorApplicationMaterials,
 } from '../lib/api';
 import { AiGroundingCard } from '../components/AiGroundingCard';
-import { EmptyStateCard, ErrorRetryCard, ModuleSkeleton } from '../components/StateNotice';
+import {
+  AiSetupNotice,
+  DemoAiBanner,
+  EmptyStateCard,
+  ErrorRetryCard,
+  ModuleSkeleton,
+} from '../components/StateNotice';
 import type { AiGroundingMeta, ApplicationDoc, InterviewQuestion } from '../types/career';
 
 const STATUSES: ApplicationDoc['status'][] = [
@@ -28,7 +34,17 @@ const STATUSES: ApplicationDoc['status'][] = [
 ];
 
 export function JobsModule() {
-  const { profile, applications, addApplication, updateApplication, addAchievement } = useCareer();
+  const {
+    profile,
+    isDemoMode,
+    apiHealth,
+    recheckApiHealth,
+    enterDemoMode,
+    applications,
+    addApplication,
+    updateApplication,
+    addAchievement,
+  } = useCareer();
 
   const [showAdd, setShowAdd] = useState(false);
   const [company, setCompany] = useState('');
@@ -42,6 +58,7 @@ export function JobsModule() {
   const [jobDescInput, setJobDescInput] = useState('');
   const [tailorLoading, setTailorLoading] = useState(false);
   const [tailorError, setTailorError] = useState<unknown>(null);
+  const [tailorDemoAi, setTailorDemoAi] = useState(false);
   const [tailorMeta, setTailorMeta] = useState<{
     matchedKeywords: string[];
     grounding?: AiGroundingMeta;
@@ -53,6 +70,7 @@ export function JobsModule() {
   const [linkedAppId, setLinkedAppId] = useState<string>('');
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
+  const [interviewDemoAi, setInterviewDemoAi] = useState(false);
   const [activeQIndex, setActiveQIndex] = useState(0);
   const [answerText, setAnswerText] = useState('');
   const [evalLoading, setEvalLoading] = useState(false);
@@ -65,6 +83,8 @@ export function JobsModule() {
   const [interviewError, setInterviewError] = useState<unknown>(null);
 
   if (!profile) return null;
+
+  const aiUnavailable = !isDemoMode && !apiHealth.checking && !apiHealth.aiConfigured;
 
   const selectedApp = applications.find((a) => a.id === selectedAppId) || null;
   const linkedApp =
@@ -96,7 +116,7 @@ export function JobsModule() {
   };
 
   const handleTailorApplication = async () => {
-    if (!selectedApp) return;
+    if (!selectedApp || aiUnavailable) return;
     setTailorLoading(true);
     setTailorError(null);
     try {
@@ -104,8 +124,10 @@ export function JobsModule() {
         profile,
         selectedApp.company,
         selectedApp.role,
-        jobDescInput.trim() || undefined
+        jobDescInput.trim() || undefined,
+        { isDemoMode }
       );
+      setTailorDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setTailorMeta({
         matchedKeywords: res.matchedKeywords || [],
         grounding: res.grounding,
@@ -123,12 +145,14 @@ export function JobsModule() {
   };
 
   const handleGenerateQuestions = async () => {
+    if (aiUnavailable) return;
     setQuestionsLoading(true);
     setInterviewError(null);
     setEvalResult(null);
     setAnswerText('');
     try {
-      const res = await generateInterviewQuestions(profile, targetRole, targetCompany);
+      const res = await generateInterviewQuestions(profile, targetRole, targetCompany, { isDemoMode });
+      setInterviewDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setQuestions(res.questions || []);
       setActiveQIndex(0);
     } catch (err) {
@@ -141,7 +165,7 @@ export function JobsModule() {
   const handleEvaluateAnswer = async (e: React.FormEvent) => {
     e.preventDefault();
     const currentQ = questions[activeQIndex];
-    if (!currentQ || !answerText.trim()) return;
+    if (!currentQ || !answerText.trim() || aiUnavailable) return;
     setEvalLoading(true);
     setInterviewError(null);
     try {
@@ -150,8 +174,10 @@ export function JobsModule() {
         targetRole,
         targetCompany,
         currentQ.question,
-        answerText.trim()
+        answerText.trim(),
+        { isDemoMode }
       );
+      setInterviewDemoAi(Boolean(res.isDemoResult || isDemoMode));
       setEvalResult(res);
 
       const targetRecord = linkedApp || applications[0];
@@ -205,6 +231,15 @@ export function JobsModule() {
           Track Application
         </button>
       </div>
+
+      <AiSetupNotice
+        aiConfigured={apiHealth.aiConfigured}
+        checking={apiHealth.checking}
+        isDemoMode={isDemoMode}
+        onRecheck={recheckApiHealth}
+        onTryDemo={() => enterDemoMode()}
+        compact
+      />
 
       {showAdd && (
         <form onSubmit={handleAddApp} className="glass-surface rounded-xl p-6 space-y-4">
@@ -301,6 +336,8 @@ export function JobsModule() {
                 <tr className="border-b border-slate-800/80 text-xs text-slate-400">
                   <th className="py-3 px-6 font-medium">Role &amp; Company</th>
                   <th className="py-3 px-4 font-medium">Type</th>
+                  <th className="py-3 px-4 font-medium">Resume Version</th>
+                  <th className="py-3 px-4 font-medium">Reminder</th>
                   <th className="py-3 px-4 font-medium text-right">Skill Match</th>
                   <th className="py-3 px-4 font-medium">Status</th>
                   <th className="py-3 px-6 font-medium text-right">Actions</th>
@@ -312,11 +349,44 @@ export function JobsModule() {
                     <td className="py-3.5 px-6">
                       <p className="font-medium text-white">{app.role}</p>
                       <p className="text-xs text-slate-400">
-                        {app.company} · {app.location || 'Remote'}
+                        {app.company} · {app.workMode || app.location || 'Remote'}
                         {app.isDemo ? ' · Demo Data' : ''}
                       </p>
+                      {app.matchReason && (
+                        <p className="text-[11px] text-emerald-300/90 mt-0.5">{app.matchReason}</p>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-300">{app.type}</td>
+                    <td className="py-3.5 px-4">
+                      <select
+                        aria-label={`Attached resume version for ${app.role}`}
+                        value={app.attachedResumeVersionId || ''}
+                        onChange={(e) =>
+                          updateApplication(app.id, {
+                            attachedResumeVersionId: e.target.value || undefined,
+                          })
+                        }
+                        className="px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200 max-w-[140px]"
+                      >
+                        <option value="">Default Resume</option>
+                        {(profile.resumeVersions || []).map((rv) => (
+                          <option key={rv.id} value={rv.id}>
+                            {rv.roleTrack}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <input
+                        type="date"
+                        aria-label={`Follow-up reminder for ${app.role}`}
+                        value={app.reminderDate || ''}
+                        onChange={(e) =>
+                          updateApplication(app.id, { reminderDate: e.target.value })
+                        }
+                        className="px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                      />
+                    </td>
                     <td className="py-3.5 px-4 text-right font-mono text-xs font-semibold text-blue-400 tabular-nums">
                       {app.matchScore}%
                     </td>
@@ -390,7 +460,7 @@ export function JobsModule() {
             <button
               type="button"
               onClick={handleTailorApplication}
-              disabled={tailorLoading}
+              disabled={tailorLoading || aiUnavailable}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
             >
               {tailorLoading ? (
@@ -433,6 +503,7 @@ export function JobsModule() {
               onRegenerate={handleTailorApplication}
               regenerating={tailorLoading}
               sourceModule="jobs"
+              isDemoResult={tailorDemoAi}
             />
           )}
 
@@ -497,7 +568,7 @@ export function JobsModule() {
             <button
               type="button"
               onClick={handleGenerateQuestions}
-              disabled={questionsLoading}
+              disabled={questionsLoading || aiUnavailable}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white whitespace-nowrap"
             >
               {questionsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
@@ -515,6 +586,8 @@ export function JobsModule() {
         ) : null}
 
         {questionsLoading && <ModuleSkeleton rows={2} />}
+
+        {interviewDemoAi && questions.length > 0 && !questionsLoading && <DemoAiBanner />}
 
         {questions.length > 0 && !questionsLoading && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -568,7 +641,7 @@ export function JobsModule() {
                     <div className="flex justify-end">
                       <button
                         type="submit"
-                        disabled={evalLoading || !answerText.trim()}
+                        disabled={evalLoading || !answerText.trim() || aiUnavailable}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-semibold text-white"
                       >
                         {evalLoading ? (

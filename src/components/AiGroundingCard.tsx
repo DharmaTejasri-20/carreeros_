@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Check, Info, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, Info, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { AiGroundingMeta } from '../types/career';
 import { trackEvent } from '../lib/analytics';
+import { DEMO_AI_RESULT_LABEL } from '../lib/demoAi';
 
 interface AiGroundingCardProps {
   title?: string;
@@ -12,6 +13,7 @@ interface AiGroundingCardProps {
   onRegenerate?: () => void;
   regenerating?: boolean;
   sourceModule?: string;
+  isDemoResult?: boolean;
 }
 
 export function AiGroundingCard({
@@ -23,6 +25,7 @@ export function AiGroundingCard({
   onRegenerate,
   regenerating = false,
   sourceModule = 'module',
+  isDemoResult = false,
 }: AiGroundingCardProps) {
   const [status, setStatus] = useState<'idle' | 'accepted' | 'dismissed'>('idle');
 
@@ -31,14 +34,20 @@ export function AiGroundingCard({
   return (
     <aside
       aria-label="AI recommendation reasoning"
-      className="rounded-xl border border-blue-500/25 bg-blue-950/20 p-4 space-y-3 text-sm"
+      className={`rounded-xl border p-4 space-y-3 text-sm ${
+        isDemoResult
+          ? 'border-amber-500/30 bg-amber-950/15'
+          : 'border-blue-500/25 bg-blue-950/20'
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-medium text-blue-300">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-blue-300">
           <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{title}</span>
           <span aria-hidden="true">·</span>
-          <span className="text-slate-400 font-normal">AI-generated content — review before using</span>
+          <span className={isDemoResult ? 'text-amber-300 font-medium' : 'text-slate-400 font-normal'}>
+            {isDemoResult ? DEMO_AI_RESULT_LABEL : 'AI-generated content — review before using'}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -111,6 +120,30 @@ export function AiGroundingCard({
           <span className="text-slate-300">{grounding.dataUsed.join(', ')}</span>
         </div>
       </div>
+
+      {grounding.reviewWarning && (
+        <p className="text-[11px] text-amber-300/90 bg-amber-950/25 border border-amber-500/25 rounded-lg px-3 py-2">
+          {grounding.reviewWarning}
+        </p>
+      )}
+
+      {grounding.sourceLinks && grounding.sourceLinks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+          <span className="text-slate-400">References:</span>
+          {grounding.sourceLinks.map((src) => (
+            <a
+              key={src.url}
+              href={src.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-700 hover:border-blue-500/50 text-blue-300 hover:text-blue-200 transition-colors"
+            >
+              {src.label}
+              <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }
